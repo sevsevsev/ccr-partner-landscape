@@ -525,7 +525,8 @@ def screen_gaps(L: D.Landscape, at: str):
                            f"{ex_b['pses_ci_high']:.0f}%, all under {hs_avg:.0f}%, so it counts. {ex_a['short']} shows {ex_a['pses_pct_all']:.0f}% "
                            f"with a likely range of {ex_a['pses_ci_low']:.0f} to {ex_a['pses_ci_high']:.0f}%, which crosses {hs_avg:.0f}%, so it is "
                            "about average.")
-            st.markdown(
+            with st.expander("More about the survey question and the likely range"):
+                st.markdown(
                 '<div class="sdp-measure">'
                 '<div>The exact question: <span class="q">"Even if you don\'t do this yourself, does your school have these activities for '
                 'students (before, during, or after school)?"</span> For the activity <span class="q">"Learn about jobs, college, or training '

@@ -458,7 +458,7 @@ def screen_operating(L: D.Landscape, at: str):
     kpis([
         (f"{o['schools_partnered']} <small>of {o['district_schools']}</small>", f"district high schools with a partner listed ({share:.0%})", ""),
         (f"{o['schools_multi']}", f"schools with two or more organizations; {o['schools_3plus']} with three or more", ""),
-        (f"{o['schools_none']} <small>schools</small>", f"district high schools with no partner listed; {fmt(o['students_none'])} students, {student_share:.0%} of enrollment", ""),
+        (f"{o['schools_none']}", f"district high schools with no partner listed; {fmt(o['students_none'])} students, {student_share:.0%} of enrollment", ""),
         (f"{o['programs_no_school']} <small>of {o['programs']}</small>", "programs listed no schools, so they are not on the map", ""),
     ])
     event = st.plotly_chart(build_map(L), width="stretch", on_select="rerun", selection_mode="points", key="map-operating",

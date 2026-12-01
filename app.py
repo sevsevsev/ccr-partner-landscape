@@ -477,7 +477,7 @@ def screen_gaps(L: D.Landscape, at: str):
     o = L.overview
     title(f"{o['schools_none']} district high schools have no partner listed, about {fmt(o['students_none'])} students")
     liveness(L, at)
-    reflect("Which of the neighborhood high schools at the top could one of you reach next year? Is there a reason none of us are there?")
+    reflect("Which of the high schools at the top could one of you reach next year? Is there a reason none of us are there?")
     none = [s for s in L.coverage if s["orgs"] == 0]
     nbhd = [s for s in none if s["setting"] == "Neighborhood"]
     surveyed = [s for s in L.coverage if s.get("pses_tier") not in (None, "Suppressed") and s.get("pses_ci_high") is not None]
@@ -611,7 +611,7 @@ def screen_organization(L: D.Landscape, at: str):
     else:
         title(f"{name} listed {plural(len(mine), 'school')}; {len(shared)} of them have other organizations")
         liveness(L, at)
-    reflect("Who is at your schools that you have not spoken with? Is there a school on the gaps screen that fits your model?")
+    reflect("Which other partner(s) are at your schools that you have not spoken with? Is there a school on the gaps screen that fits your model?")
     only_you = sum(1 for r in mine if r["others"] == 0)
     partners = {p["org_b"] if p["org_a"] == org else p["org_a"] for p in L.org_pairs if org in (p["org_a"], p["org_b"])}
     my_goal_count = len({lab for p in L.programs if p["Organization"] == org for key, lab in D.GOALS if p.get(key) is True})

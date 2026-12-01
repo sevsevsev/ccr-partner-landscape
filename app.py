@@ -65,7 +65,8 @@ table.sdp-table {{ border-collapse: collapse; width: 100%; font-size: 14px; line
 table.sdp-table th {{ position: sticky; top: 0; background: {SURFACE_SUBTLE}; color: {INK_MUTED}; font-weight: 400; font-size: 12px; line-height: 16px; text-align: left; padding: 8px 12px; border-bottom: 1px solid {LINE}; white-space: normal; vertical-align: bottom; }}
 table.sdp-table td {{ padding: 8px 12px; border-bottom: 1px solid {LINE}; vertical-align: middle; }}
 table.sdp-table th.num, table.sdp-table td.num {{ text-align: right; font-variant-numeric: tabular-nums; }}
-table.sdp-table td.watch {{ background: {WATCH_TINT}; color: {WATCH_INK}; font-weight: 700; white-space: nowrap; }}
+table.sdp-table tr.watch td {{ background: {WATCH_TINT}; }}
+table.sdp-table td.flag {{ color: {WATCH_INK}; font-weight: 700; }}
 table.sdp-table .bar {{ display: inline-block; height: 10px; background: {CHART_CONTEXT}; border-radius: 2px; vertical-align: middle; margin-right: 6px; }}
 table.sdp-table td.muted {{ color: {INK_MUTED}; }}
 .sdp-reflect span {{ font-size: 12px; color: {INK_MUTED}; display: block; margin-bottom: 4px; }}
@@ -542,17 +543,17 @@ def screen_gaps(L: D.Landscape, at: str):
             if below:
                 rows_html = []
                 for x in below:
-                    status = '<td class="watch">None listed</td>' if x["orgs"] == 0 else "<td></td>"
+                    tr = '<tr class="watch">' if x["orgs"] == 0 else "<tr>"
                     rows_html.append(
-                        f"<tr>{status}<td>{x['school']}</td>"
+                        f"{tr}<td>{x['school']}</td>"
                         f"<td class=\"num\">{x['pses_pct_all']:.0f}%</td>"
                         f"<td class=\"num\">{rate_text(x)}</td>"
-                        f"<td class=\"num\">{x['orgs']}</td>"
+                        f"<td class=\"num{' flag' if x['orgs'] == 0 else ''}\">{x['orgs']}</td>"
                         f"<td class=\"num\">{fmt(x['school_enrollment'])}</td>"
                         f"<td class=\"muted\">{x['setting'] or ''}</td></tr>")
                 st.markdown(
                     '<div class="sdp-scroll"><table class="sdp-table"><thead><tr>'
-                    '<th>Status</th><th>School, lowest first</th>'
+                    '<th>School, lowest first</th>'
                     '<th class="num">Students who say all students can learn about jobs, college, or training</th>'
                     '<th class="num">Survey response rate</th>'
                     '<th class="num">Partner organizations listed</th>'
@@ -560,22 +561,18 @@ def screen_gaps(L: D.Landscape, at: str):
                     '</tr></thead><tbody>' + "".join(rows_html) + '</tbody></table></div>', unsafe_allow_html=True)
             else:
                 body(f"No surveyed high school sits below the average across its whole likely range. {len(surveyed)} schools were checked.")
-    st.markdown('<p class="sdp-note">Proposed threshold: a school counts as a gap when no partner program listed it this year. '
-                'Schools with one organization are shown below for discussion, not flagged.</p>', unsafe_allow_html=True)
     left, right = st.container(), st.container()
     none.sort(key=lambda s: (D.SETTING_ORDER.index(s["setting"]) if s["setting"] in D.SETTING_ORDER else 9, -(s["school_enrollment"] or 0)))
     with left, st.container(border=True):
         heading("No partner listed, grouped by school type, largest first")
         survey_col = "Students saying all can learn about jobs or college"
-        df = pd.DataFrame([{"Status": "None listed", "School type": s["setting"] or "Not categorized", "School": s["school"],
+        df = pd.DataFrame([{"School type": s["setting"] or "Not categorized", "School": s["school"],
                             "Grades": s["grade_org"] or "", "Students": s["school_enrollment"], survey_col: pses_cell(s)} for s in none])
         flagged = {"Missing (low response)", "Not surveyed"} | {pses_cell(s) for s in none if s.get("pses_tier") == "Priority need"}
-        styled = (df.style.apply(lambda col: watch_cells(df, "Status", {"None listed"}), subset=["Status"])
-                  .apply(lambda col: watch_cells(df, survey_col, flagged), subset=[survey_col]))
+        styled = df.style.apply(lambda col: watch_cells(df, survey_col, flagged), subset=[survey_col])
         st.dataframe(styled, hide_index=True, width="stretch", height=36 * len(df) + 40,
                      column_config={"Students": st.column_config.ProgressColumn("Students", format="%d", min_value=0,
                                                                                   max_value=int(df["Students"].max() or 1), width="small"),
-                                    "Status": st.column_config.Column("Status", width="small"),
                                     "Grades": st.column_config.Column("Grades", width="small"),
                                     "School type": st.column_config.Column("School type", width="medium")})
         label(f"Students are from the city school list. {o['programs_no_school']} programs listed no schools, so some of these may "

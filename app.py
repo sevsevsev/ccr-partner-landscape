@@ -61,13 +61,14 @@ html, body, [class*="st-"], .stApp, p, div, span, td, th, input, button, label {
 .sdp-measure .q {{ font-weight: 700; }}
 .sdp-measure .opts {{ margin: 4px 0 0 0; padding-left: 20px; }}
 .sdp-measure .src {{ font-size: 12px; line-height: 16px; color: {INK_MUTED}; margin-top: 8px; }}
-.sdp-scroll {{ max-height: 560px; overflow-y: auto; border: 1px solid {LINE}; border-radius: 8px; }}
+.sdp-scroll {{ overflow-y: auto; border: 1px solid {LINE}; border-radius: 8px; margin-bottom: 8px; }}
 table.sdp-table {{ border-collapse: collapse; width: 100%; font-size: 14px; line-height: 18px; color: {INK}; }}
 table.sdp-table th {{ position: sticky; top: 0; background: {SURFACE_SUBTLE}; color: {INK_MUTED}; font-weight: 400; font-size: 12px; line-height: 16px; text-align: left; padding: 8px 12px; border-bottom: 1px solid {LINE}; white-space: normal; vertical-align: bottom; }}
 table.sdp-table td {{ padding: 8px 12px; border-bottom: 1px solid {LINE}; vertical-align: middle; }}
 table.sdp-table th.num, table.sdp-table td.num {{ text-align: right; font-variant-numeric: tabular-nums; }}
 table.sdp-table tr.watch td {{ background: {WATCH_TINT}; }}
 table.sdp-table td.flag {{ color: {WATCH_INK}; font-weight: 700; }}
+table.sdp-table td.watchcell {{ background: {WATCH_TINT}; color: {WATCH_INK}; font-weight: 700; white-space: nowrap; }}
 table.sdp-table .bar {{ display: inline-block; height: 10px; background: {CHART_CONTEXT}; border-radius: 2px; vertical-align: middle; margin-right: 6px; }}
 table.sdp-table td.muted {{ color: {INK_MUTED}; }}
 .sdp-reflect span {{ font-size: 12px; line-height: 16px; font-weight: 400; color: {INK_MUTED}; display: block; margin-bottom: 4px; }}
@@ -183,6 +184,32 @@ def watch_cells(df, column: str, flagged: set):
     return [WATCH_STYLE if v in flagged else "" for v in df[column]]
 
 
+def html_table(headers: list, rows: list, max_height: int | None = None):
+    """A table whose headers and cells wrap. headers: text or (text, "num"). rows: list of lists of cells, each a string
+    or a (text, class) tuple; a row may also be ("__row__", class, cells) to tint the whole row."""
+    def esc(t):
+        return str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    ths = []
+    for h in headers:
+        text, cls = (h if isinstance(h, tuple) else (h, ""))
+        ths.append(f'<th class="{cls}">{esc(text)}</th>')
+    trs = []
+    for r in rows:
+        row_cls, cells = ("", r)
+        if isinstance(r, tuple) and r and r[0] == "__row__":
+            row_cls, cells = r[1], r[2]
+        tds = []
+        for i, c in enumerate(cells):
+            text, cls = (c if isinstance(c, tuple) else (c, ""))
+            if isinstance(headers[i], tuple) and headers[i][1] == "num":
+                cls = (cls + " num").strip()
+            tds.append(f'<td class="{cls}">{esc(text)}</td>')
+        trs.append(f'<tr class="{row_cls}">' + "".join(tds) + "</tr>")
+    style = f' style="max-height:{max_height}px"' if max_height else ""
+    st.markdown(f'<div class="sdp-scroll"{style}><table class="sdp-table"><thead><tr>' + "".join(ths)
+                + "</tr></thead><tbody>" + "".join(trs) + "</tbody></table></div>", unsafe_allow_html=True)
+
+
 def kpis(items: list[tuple[str, str, str]]):
     """One quiet row of key numbers: (figure, label, watch word or empty). No colour unless a Watch word is given."""
     cols = st.columns(len(items))
@@ -275,9 +302,9 @@ def school_card(L: D.Landscape, school: str):
             table.append({"Organization": D.org_label(o), "Program": r["program"],
                           "9th": fmt(r["g9"]), "10th": fmt(r["g10"]), "11th": fmt(r["g11"]), "12th": fmt(r["g12"]),
                           "Total": "Missing" if not r["reported"] else fmt(r["total"]) + (" *" if r["round"] else "")})
-    df = pd.DataFrame(table)
-    st.dataframe(watch_style(df, "Total", {"Missing"}), hide_index=True, width="stretch",
-                 column_config={c: st.column_config.Column(c, width="small") for c in ("9th", "10th", "11th", "12th", "Total")})
+    html_table(["Organization", "Program", ("9th", "num"), ("10th", "num"), ("11th", "num"), ("12th", "num"), ("Total", "num")],
+               [[r["Organization"], r["Program"], r["9th"], r["10th"], r["11th"], r["12th"],
+                 (r["Total"], "watchcell") if r["Total"] == "Missing" else r["Total"]] for r in table])
     label("A blank cell was empty in the submission, or the form had no box for that grade. An asterisk marks counts that are all "
           "multiples of 5, which usually means a planned group size rather than actual students.")
 
@@ -400,16 +427,27 @@ def build_map(L: D.Landscape, highlight_org: str = "", height: int = 560) -> go.
     return fig
 
 
+def wrap_label(text: str, width: int = 22) -> str:
+    """Break a long bar label into two lines at the space nearest its middle, so it is never clipped."""
+    if len(text) <= width or " " not in text:
+        return text
+    mid = len(text) // 2
+    cut = min((i for i, ch in enumerate(text) if ch == " "), key=lambda i: abs(i - mid))
+    return text[:cut] + "<br>" + text[cut + 1:]
+
+
 def hbar(items: list[dict], value: str, name: str, color_fn, text_fn, hover_fn, customdata=None, xmax=None, height=None) -> go.Figure:
     """A sorted horizontal bar chart in the house style: one series, direct labels, no plot frame."""
+    labels = [wrap_label(str(r[name])) for r in items]
+    longest = max((len(line) for lab in labels for line in lab.split("<br>")), default=10)
     fig = go.Figure(go.Bar(
-        x=[r[value] for r in items], y=[r[name] for r in items], orientation="h",
+        x=[r[value] for r in items], y=labels, orientation="h",
         marker=dict(color=[color_fn(r) for r in items]),
         text=[text_fn(r) for r in items], textposition="outside", cliponaxis=False,
         customdata=customdata or [r[name] for r in items],
         hovertext=[hover_fn(r) for r in items], hoverinfo="text",
     ))
-    chart_layout(fig, height=height or max(200, 26 * len(items) + 30), margin=dict(l=0, r=180, t=0, b=0),
+    chart_layout(fig, height=height or max(200, 26 * len(items) + 30), margin=dict(l=7 * longest + 16, r=170, t=0, b=0),
                  xaxis=dict(range=[0, xmax or max(r[value] for r in items) * 1.15], showgrid=True, gridcolor=LINE, zeroline=False, showticklabels=False),
                  yaxis=dict(autorange="reversed", tickfont=dict(size=13, color=INK)))
     return fig
@@ -463,11 +501,8 @@ def screen_sharing(L: D.Landscape, at: str):
     with right, st.container(border=True):
         heading("Organizations that share the most schools")
         pairs = L.org_pairs[:8]
-        df = pd.DataFrame([{"Organizations": f"{D.org_label(p['org_a'])} + {D.org_label(p['org_b'])}",
-                            "Shared schools": p["schools"], "Both gave numbers": p["with_numbers_both"]} for p in pairs])
-        st.dataframe(df, hide_index=True, width="stretch",
-                     column_config={"Shared schools": st.column_config.Column("Shared schools", width="small"),
-                                    "Both gave numbers": st.column_config.Column("Both gave numbers", width="small")})
+        html_table(["Organizations", ("Shared schools", "num"), ("Shared schools where both gave enrollment numbers", "num")],
+                   [[f"{D.org_label(p['org_a'])} + {D.org_label(p['org_b'])}", p["schools"], p["with_numbers_both"]] for p in pairs])
         with st.expander("Which schools each pair shares"):
             for p in pairs:
                 st.markdown(f"**{D.org_label(p['org_a'])} + {D.org_label(p['org_b'])}**: " + "; ".join(p["school_list"]))
@@ -477,7 +512,7 @@ def screen_gaps(L: D.Landscape, at: str):
     o = L.overview
     title(f"{o['schools_none']} district high schools have no partner listed, about {fmt(o['students_none'])} students")
     liveness(L, at)
-    reflect("Which of the high schools at the top could one of you reach next year? Is there a reason none of us are there?")
+    reflect("Which of these schools could one of you reach next year? Is there a reason none or fewer of us are there? What would need to change to expand to these schools?")
     none = [s for s in L.coverage if s["orgs"] == 0]
     nbhd = [s for s in none if s["setting"] == "Neighborhood"]
     surveyed = [s for s in L.coverage if s.get("pses_tier") not in (None, "Suppressed") and s.get("pses_ci_high") is not None]
@@ -546,24 +581,11 @@ def screen_gaps(L: D.Landscape, at: str):
                 f'all-school district mean is {district_mean:.0f}%. Enrollment is from the city school list.</div>'
                 '</div>', unsafe_allow_html=True)
             if below:
-                rows_html = []
-                for x in below:
-                    tr = '<tr class="watch">' if x["orgs"] == 0 else "<tr>"
-                    rows_html.append(
-                        f"{tr}<td>{x['school']}</td>"
-                        f"<td class=\"num\">{x['pses_pct_all']:.0f}%</td>"
-                        f"<td class=\"num\">{rate_text(x)}</td>"
-                        f"<td class=\"num{' flag' if x['orgs'] == 0 else ''}\">{x['orgs']}</td>"
-                        f"<td class=\"num\">{fmt(x['school_enrollment'])}</td>"
-                        f"<td class=\"muted\">{x['setting'] or ''}</td></tr>")
-                st.markdown(
-                    '<div class="sdp-scroll"><table class="sdp-table"><thead><tr>'
-                    '<th>School, lowest first</th>'
-                    '<th class="num">Students who say all students can learn about jobs, college, or training</th>'
-                    '<th class="num">Survey response rate</th>'
-                    '<th class="num">Partner organizations listed</th>'
-                    '<th class="num">Enrollment</th><th>School type</th>'
-                    '</tr></thead><tbody>' + "".join(rows_html) + '</tbody></table></div>', unsafe_allow_html=True)
+                html_table(["School, lowest first", ("Students who say all students can learn about jobs, college, or training", "num"),
+                            ("Survey response rate", "num"), ("Partner organizations listed", "num"), ("Enrollment", "num"), "School type"],
+                           [("__row__", "watch" if x["orgs"] == 0 else "",
+                             [x["school"], f"{x['pses_pct_all']:.0f}%", rate_text(x), (str(x["orgs"]), "flag" if x["orgs"] == 0 else ""),
+                              fmt(x["school_enrollment"]), (x["setting"] or "", "muted")]) for x in below])
             else:
                 body(f"No surveyed high school sits below the average across its whole likely range. {len(surveyed)} schools were checked.")
     left, right = st.container(), st.container()
@@ -575,16 +597,10 @@ def screen_gaps(L: D.Landscape, at: str):
     none.sort(key=lambda s: (setting_rank(s), -(s["school_enrollment"] or 0)))
     with left, st.container(border=True):
         heading("No partner listed, grouped by school type, largest first")
-        survey_col = "Students saying all can learn about jobs or college"
-        df = pd.DataFrame([{"School type": s["setting"] or "Not categorized", "School": s["school"],
-                            "Grades": s["grade_org"] or "", "Enrollment": s["school_enrollment"], survey_col: pses_cell(s)} for s in none])
-        flagged = {"Missing (low response)", "Not surveyed"} | {pses_cell(s) for s in none if s.get("pses_tier") == "Priority need"}
-        styled = df.style.apply(lambda col: watch_cells(df, survey_col, flagged), subset=[survey_col])
-        st.dataframe(styled, hide_index=True, width="stretch", height=36 * len(df) + 40,
-                     column_config={"Enrollment": st.column_config.ProgressColumn("Enrollment", format="%d", min_value=0,
-                                                                                  max_value=int(df["Enrollment"].max() or 1), width="small"),
-                                    "Grades": st.column_config.Column("Grades", width="small"),
-                                    "School type": st.column_config.Column("School type", width="medium")})
+        flagged = {"Missing (low response)", "Not surveyed"}
+        html_table(["School type", "School", "Grades", ("Enrollment", "num"), "Students who say all students can learn about jobs, college, or training"],
+                   [[(s["setting"] or "Not categorized", "muted"), s["school"], s["grade_org"] or "", fmt(s["school_enrollment"]),
+                     (pses_cell(s), "watchcell") if pses_cell(s) in flagged else pses_cell(s)] for s in none])
         label(f"Students are from the city school list. {o['programs_no_school']} programs listed no schools, so some of these may "
               "have a partner after all. Charter high schools are not included. School type is from the District's master school list: neighborhood schools admit by catchment, citywide and special "
               "admission schools draw from across the city, and EOP is the Educational Options Program.")
@@ -592,10 +608,8 @@ def screen_gaps(L: D.Landscape, at: str):
         heading(f"One organization listed, {o['schools_one']} schools")
         one = [s for s in L.coverage if s["orgs"] == 1]
         one.sort(key=lambda s: -(s["school_enrollment"] or 0))
-        df1 = pd.DataFrame([{"School": s["school"], "The one organization": D.org_label(s["org_names"][0]) if s["org_names"] else "",
-                             "Enrollment": s["school_enrollment"]} for s in one])
-        st.dataframe(df1, hide_index=True, width="stretch", height=min(36 * len(df1) + 40, 36 * len(none) + 40),
-                     column_config={"Enrollment": st.column_config.NumberColumn("Enrollment", format="%d", width="small")})
+        html_table(["School", "The one organization", ("Enrollment", "num")],
+                   [[s["school"], D.org_label(s["org_names"][0]) if s["org_names"] else "", fmt(s["school_enrollment"])] for s in one])
 
 
 def screen_organization(L: D.Landscape, at: str):
@@ -624,7 +638,7 @@ def screen_organization(L: D.Landscape, at: str):
         (f"{len(partners)}", "organizations that share a school with you", ""),
         (f"{my_goal_count} <small>of 7</small>", "goal areas your programs selected", ""),
     ])
-    left, right = st.columns([1, 1.1])
+    left, right = st.columns([1.1, 1])
     with left, st.container(border=True):
         heading("Where you work, against the cohort")
         event = st.plotly_chart(build_map(L, highlight_org=org, height=420), width="stretch", on_select="rerun",
@@ -632,22 +646,6 @@ def screen_organization(L: D.Landscape, at: str):
         open_school_if_clicked(L, event, "org")
         label("Your schools in blue; the rest of the cohort in grey; amber where no partner is listed.")
     with right, st.container(border=True):
-        heading("Your schools and who else is there")
-        if mine:
-            cov_by_school = {s["school"]: s for s in L.coverage}
-            df = pd.DataFrame([{"School": r["school"],
-                                "Other organizations there": "; ".join(D.org_label(x) for x in r["others_list"]) or "Only you",
-                                "Your enrollment": "Missing" if r["own_students"] is None else fmt(r["own_students"]),
-                                "Students saying all can learn about jobs or college": pses_cell(cov_by_school.get(r["school"], {}))} for r in mine])
-            st.dataframe(watch_style(df, "Your enrollment", {"Missing"}), hide_index=True, width="stretch", height=min(420, 36 * len(df) + 40),
-                         column_config={"School": st.column_config.Column("School", width="medium"),
-                                        "Other organizations there": st.column_config.Column("Other organizations there", width="large"),
-                                        "Your enrollment": st.column_config.Column("Your enrollment", width="small"),
-                                        "Students saying all can learn about jobs or college": st.column_config.Column("Students saying all can learn about jobs or college", width="medium")})
-        else:
-            body("Nothing to show until schools are listed.")
-    left, right = st.columns([1, 1.1])
-    with left, st.container(border=True):
         heading("Organizations you share the most schools with")
         pairs = [p for p in L.org_pairs if org in (p["org_a"], p["org_b"])][:6]
         if pairs:
@@ -659,7 +657,18 @@ def screen_organization(L: D.Landscape, at: str):
             st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
         else:
             body("No other organization listed any of your schools.")
-    with right, st.container(border=True):
+    with st.container(border=True):
+        heading("Your schools and who else is there")
+        if mine:
+            cov_by_school = {s["school"]: s for s in L.coverage}
+            html_table(["School", "Other organizations there", ("Your enrollment", "num"), "Students who say all students can learn about jobs, college, or training"],
+                       [[r["school"], "; ".join(D.org_label(x) for x in r["others_list"]) or "Only you",
+                         ("Missing", "watchcell") if r["own_students"] is None else fmt(r["own_students"]),
+                         pses_cell(cov_by_school.get(r["school"], {}))] for r in mine], max_height=420)
+        else:
+            body("Nothing to show until schools are listed.")
+    left, right = st.columns([1, 1])
+    with left, st.container(border=True):
         heading("Your goal areas, against the cohort")
         my_goals = set()
         for p in L.programs:
@@ -673,19 +682,15 @@ def screen_organization(L: D.Landscape, at: str):
                    xmax=max(1, L.overview["programs"]) * 1.2, height=240)
         st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
         label("Blue bars are goal areas one of your programs selected; grey bars are the rest of the cohort.")
-    with st.container(border=True):
+    with right, st.container(border=True):
         heading("Your submission status")
         gaps = [r for r in L.data_gaps if r["organization"] == org]
         mine_programs = [p for p in L.programs if p["Organization"] == org]
         if not gaps:
             body(f"All {plural(len(mine_programs), 'program')} listed schools and enrollment numbers. Nothing to add.")
         else:
-            df = pd.DataFrame([{"Status": "Missing", "Program": r["program"], "Schools listed": r["schools"],
-                                "Schools with numbers": r["schools_reported"], "What is missing": r["note"]} for r in gaps])
-            st.dataframe(watch_style(df, "Status", {"Missing"}), hide_index=True, width="stretch",
-                         column_config={"Status": st.column_config.Column("Status", width="small"),
-                                        "Schools listed": st.column_config.Column("Schools listed", width="small"),
-                                        "Schools with numbers": st.column_config.Column("Schools with numbers", width="small")})
+            html_table(["Program", ("Schools listed", "num"), ("Schools with enrollment numbers", "num"), "What is missing"],
+                       [[r["program"], r["schools"], r["schools_reported"], (r["note"], "watchcell")] for r in gaps])
             label("Add the missing schools or numbers to your submission and this page will pick them up on its next refresh.")
 
 

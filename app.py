@@ -29,7 +29,6 @@ FONT = "Arial, Helvetica, sans-serif"
 SIZE_PX = {1: 12, 2: 17, 3: 23, 4: 29}
 GRADE_NAMES = {"g9": "9th", "g10": "10th", "g11": "11th", "g12": "12th"}
 TTL_SECONDS = 600
-MAP_ZOOM = 10.75
 NUDGE_PX = 20
 LOGO = Path(__file__).parent / "assets" / "office-of-strategic-partnerships-color.png"
 
@@ -214,14 +213,30 @@ def school_card(L: D.Landscape, school: str):
 
 # ---------------------------------------------------------------- map
 
-def nudge_apart(pts: list[dict]):
+def fit_view(boundary: dict, height: int, pad: float = 0.06) -> tuple[float, float, float]:
+    """Center and zoom that fit the city boundary into a map of this height, whatever its width."""
+    ring = boundary["geometry"]["coordinates"][0]
+    lats = [p[1] for p in ring]
+    lons = [p[0] for p in ring]
+
+    def merc_y(lat):
+        return (1 - math.log(math.tan(math.radians(lat)) + 1 / math.cos(math.radians(lat))) / math.pi) / 2
+
+    span = abs(merc_y(min(lats)) - merc_y(max(lats))) * (1 + 2 * pad)
+    zoom = math.log2(height / (span * 512))
+    mid_y = (merc_y(min(lats)) + merc_y(max(lats))) / 2
+    center_lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * mid_y))))
+    return center_lat, (min(lons) + max(lons)) / 2, zoom
+
+
+def nudge_apart(pts: list[dict], zoom: float):
     """Spread circles that would overlap at the initial zoom, so each can be hovered and clicked.
 
     A high school and its Educational Options program share a point, and the Kensington schools sit a few
-    hundred meters apart. Positions relax in pixel space at MAP_ZOOM, bigger circles moving less, and a
+    hundred meters apart. Positions relax in pixel space at the initial zoom, bigger circles moving less, and a
     hairline from each moved circle points back to its true location.
     """
-    scale = 512 / (2 * math.pi) * (2 ** MAP_ZOOM)
+    scale = 512 / (2 * math.pi) * (2 ** zoom)
 
     def to_px(lat, lon):
         return scale * (math.radians(lon) + math.pi), scale * (math.pi - math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)))
@@ -288,7 +303,8 @@ def build_map(L: D.Landscape, highlight_org: str = "", height: int = 560) -> go.
                     "size": SIZE_PX[1] if none else SIZE_PX[max(1, min(4, s["orgs"]))],
                     "color": color, "opacity": opacity, "line_color": line_color, "hover": hover,
                     "label": s["short"] if (highlight_org and mine) or (not highlight_org and s["orgs"] >= 3) else ""})
-    nudge_apart(pts)
+    center_lat, center_lon, zoom = fit_view(L.boundary, height)
+    nudge_apart(pts, zoom)
     df = pd.DataFrame(pts)
     ring = L.boundary["geometry"]["coordinates"][0]
     fig = go.Figure()
@@ -307,7 +323,7 @@ def build_map(L: D.Landscape, highlight_org: str = "", height: int = 560) -> go.
         marker=dict(size=df["size"], color=df["color"], opacity=df["opacity"], sizemode="diameter"),
         customdata=df["school"], hovertext=df["hover"], hoverinfo="text", showlegend=False, name="schools",
     ))
-    fig.update_layout(map=dict(style="carto-positron", center=dict(lat=40.02, lon=-75.13), zoom=MAP_ZOOM),
+    fig.update_layout(map=dict(style="carto-positron", center=dict(lat=center_lat, lon=center_lon), zoom=zoom),
                       margin=dict(l=0, r=0, t=0, b=0), height=height,
                       hoverlabel=dict(bgcolor=SURFACE, font=dict(family=FONT, color=INK, size=12), bordercolor=LINE))
     return fig

@@ -44,6 +44,10 @@ html, body, [class*="st-"], .stApp, p, div, span, td, th, input, button, label {
 .sdp-body {{ font-size: 14px; line-height: 20px; color: {INK}; margin: 0 0 8px 0; }}
 .sdp-label {{ font-size: 12px; line-height: 16px; color: {INK_MUTED}; margin: 0 0 16px 0; }}
 .sdp-metric {{ font-size: 32px; line-height: 36px; font-weight: 700; color: {INK}; margin: 0; }}
+.sdp-metric small {{ font-size: 16px; font-weight: 400; color: {INK_MUTED}; }}
+.sdp-kpi {{ margin: 4px 0 20px 0; }}
+.sdp-kpi .sdp-label {{ margin: 4px 0 0 0; }}
+.sdp-chip {{ display: inline-block; background: {WATCH_TINT}; color: {WATCH_INK}; font-weight: 700; font-size: 12px; line-height: 16px; padding: 1px 8px; border-radius: 2px; margin-left: 6px; }}
 .sdp-note {{ background: {NOTE_TINT}; border-radius: 8px; padding: 8px 12px; font-size: 14px; line-height: 20px; color: {INK}; margin: 0 0 16px 0; }}
 .sdp-watch {{ background: {WATCH_TINT}; border-radius: 8px; padding: 8px 12px; font-size: 14px; line-height: 20px; color: {INK}; margin: 0 0 16px 0; }}
 .sdp-watch b {{ color: {WATCH_INK}; }}
@@ -122,6 +126,14 @@ def liveness(L: D.Landscape, at: str):
     label(f"Read from the shared Google Sheet {at}. {o['district_schools']} district high schools checked; "
           f"{o['schools_none']} with no partner listed, {o['schools_one']} with one organization. "
           f"{o['programs_no_school']} of {o['programs']} programs listed no schools.")
+
+
+def kpis(items: list[tuple[str, str, str]]):
+    """One quiet row of key numbers: (figure, label, watch word or empty). No colour unless a Watch word is given."""
+    cols = st.columns(len(items))
+    for col, (figure, text, watch) in zip(cols, items):
+        chip = f'<span class="sdp-chip">{watch}</span>' if watch else ""
+        col.markdown(f'<div class="sdp-kpi"><p class="sdp-metric">{figure}</p><p class="sdp-label">{text}{chip}</p></div>', unsafe_allow_html=True)
 
 
 def reflect(text: str):
@@ -351,6 +363,14 @@ def screen_operating(L: D.Landscape, at: str):
     title(f"{o['programs']} programs from {o['organizations']} organizations listed {o['schools_partnered']} of the "
           f"{o['district_schools']} district high schools")
     liveness(L, at)
+    share = o["schools_partnered"] / max(1, o["district_schools"])
+    student_share = o["students_none"] / max(1, o["district_students"])
+    kpis([
+        (f"{o['schools_partnered']} <small>of {o['district_schools']}</small>", f"district high schools with a partner listed ({share:.0%})", ""),
+        (f"{o['schools_multi']}", f"schools with two or more organizations; {o['schools_3plus']} with three or more", ""),
+        (f"{o['schools_none']} <small>schools</small>", f"{fmt(o['students_none'])} students, {student_share:.0%} of district high school enrollment", "None listed"),
+        (f"{o['programs_no_school']} <small>of {o['programs']}</small>", "programs listed no schools, so they are not on the map", ""),
+    ])
     event = st.plotly_chart(build_map(L), width="stretch", on_select="rerun", selection_mode="points", key="map-operating",
                             config={"displayModeBar": False})
     open_school_if_clicked(L, event, "operating")
@@ -398,10 +418,14 @@ def screen_gaps(L: D.Landscape, at: str):
     o = L.overview
     title(f"{o['schools_none']} district high schools have no partner listed, about {fmt(o['students_none'])} students")
     liveness(L, at)
+    none = [s for s in L.coverage if s["orgs"] == 0]
+    nbhd = [s for s in none if s["setting"] == "Neighborhood"]
+    if nbhd:
+        st.markdown(f'<p class="sdp-body"><b>{len(nbhd)} of them are neighborhood high schools</b> with {fmt(sum(s["school_enrollment"] or 0 for s in nbhd))} '
+                    f'students: {", ".join(s["short"] for s in nbhd)}.</p>', unsafe_allow_html=True)
     st.markdown('<p class="sdp-note">Proposed threshold: a school counts as a gap when no partner program listed it this year. '
                 'Schools with one organization are shown below for discussion, not flagged.</p>', unsafe_allow_html=True)
     left, right = st.columns([1.15, 1])
-    none = [s for s in L.coverage if s["orgs"] == 0]
     none.sort(key=lambda s: (D.SETTING_ORDER.index(s["setting"]) if s["setting"] in D.SETTING_ORDER else 9, -(s["school_enrollment"] or 0)))
     with left, st.container(border=True):
         heading("No partner listed, grouped by school type, largest first")
@@ -443,6 +467,15 @@ def screen_organization(L: D.Landscape, at: str):
     else:
         title(f"{name} listed {plural(len(mine), 'school')}; {len(shared)} of them have other organizations")
         liveness(L, at)
+    only_you = sum(1 for r in mine if r["others"] == 0)
+    partners = {p["org_b"] if p["org_a"] == org else p["org_a"] for p in L.org_pairs if org in (p["org_a"], p["org_b"])}
+    my_goal_count = len({lab for p in L.programs if p["Organization"] == org for key, lab in D.GOALS if p.get(key) is True})
+    kpis([
+        (f"{len(mine)}", "schools you listed", ""),
+        (f"{only_you}", "schools where you are the only organization listed", ""),
+        (f"{len(partners)}", "organizations that share a school with you", ""),
+        (f"{my_goal_count} <small>of 7</small>", "goal areas your programs selected", ""),
+    ])
     left, right = st.columns([1, 1.1])
     with left, st.container(border=True):
         heading("Where you work, against the cohort")

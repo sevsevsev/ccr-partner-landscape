@@ -258,6 +258,7 @@ def overview(programs, enrollment, coverage) -> dict:
         "schools_one": sum(1 for s in coverage if s["group"] == "one"),
         "schools_none": len(none),
         "students_none": sum(s["school_enrollment"] or 0 for s in none),
+        "district_students": sum(s["school_enrollment"] or 0 for s in coverage if s["lat"] is not None),
         "programs_no_school": sum(1 for p in programs if _pkey(p) not in with_school),
         "seats": sum(r["total"] or 0 for r in enrollment),
         "programs_with_seats": len({_key(r) for r in enrollment if (r["total"] or 0) > 0}),

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 import pandas as pd
@@ -52,7 +53,7 @@ html, body, [class*="st-"], .stApp, p, div, span, td, th, input, button, label {
 .sdp-note {{ background: {NOTE_TINT}; border-radius: 8px; padding: 8px 12px; font-size: 14px; line-height: 20px; color: {INK}; margin: 0 0 16px 0; }}
 .sdp-watch {{ background: {WATCH_TINT}; border-radius: 8px; padding: 8px 12px; font-size: 14px; line-height: 20px; color: {INK}; margin: 0 0 16px 0; }}
 .sdp-watch b {{ color: {WATCH_INK}; }}
-.sdp-reflect {{ border-top: 1px solid {LINE}; padding-top: 12px; margin-top: 24px; font-size: 14px; line-height: 20px; color: {INK}; }}
+.sdp-reflect {{ background: {NOTE_TINT}; border-left: 4px solid {ACCENT}; border-radius: 8px; padding: 12px 16px; margin: 0 0 20px 0; font-size: 16px; line-height: 22px; font-weight: 700; color: {INK}; }}
 .sdp-findings {{ margin: 0 0 12px 0; padding-left: 20px; font-size: 14px; line-height: 20px; color: {INK}; }}
 .sdp-findings li {{ margin-bottom: 6px; }}
 .sdp-findings b {{ font-weight: 700; }}
@@ -69,7 +70,7 @@ table.sdp-table tr.watch td {{ background: {WATCH_TINT}; }}
 table.sdp-table td.flag {{ color: {WATCH_INK}; font-weight: 700; }}
 table.sdp-table .bar {{ display: inline-block; height: 10px; background: {CHART_CONTEXT}; border-radius: 2px; vertical-align: middle; margin-right: 6px; }}
 table.sdp-table td.muted {{ color: {INK_MUTED}; }}
-.sdp-reflect span {{ font-size: 12px; color: {INK_MUTED}; display: block; margin-bottom: 4px; }}
+.sdp-reflect span {{ font-size: 12px; line-height: 16px; font-weight: 400; color: {INK_MUTED}; display: block; margin-bottom: 4px; }}
 [data-testid="stVerticalBlockBorderWrapper"] {{ background: {SURFACE}; border-radius: 8px; }}
 [data-testid="stVerticalBlockBorderWrapper"] > div {{ border-color: {LINE} !important; border-radius: 8px; }}
 [data-testid="stSidebarNav"] a span {{ font-size: 14px; }}
@@ -83,7 +84,7 @@ h1, h2, h3 {{ color: {INK}; }}
 @st.cache_data(ttl=TTL_SECONDS, show_spinner="Reading the Google Sheet…")
 def fetch_raw(sheet_id: str) -> tuple[list[dict], list[dict], list[dict], str]:
     raw = tuple(D.fetch_tab(D.TABS[k], sheet_id) for k in ("programs", "enrollment", "issues"))
-    return (*raw, dt.datetime.now().strftime("%d %b %Y, %I:%M %p").lstrip("0"))
+    return (*raw, dt.datetime.now(ZoneInfo("America/New_York")).strftime("%d %b %Y, %I:%M %p").lstrip("0") + " Eastern")
 
 
 def get_landscape() -> tuple[D.Landscape, str]:
@@ -191,7 +192,7 @@ def kpis(items: list[tuple[str, str, str]]):
 
 
 def reflect(text: str):
-    st.markdown(f'<div class="sdp-reflect"><span>Reflect</span>{text}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="sdp-reflect"><span>Reflect on this screen</span>{text}</div>', unsafe_allow_html=True)
 
 
 def chart_layout(fig: go.Figure, **kw):
@@ -421,6 +422,7 @@ def screen_operating(L: D.Landscape, at: str):
     title(f"{o['programs']} programs from {o['organizations']} organizations listed {o['schools_partnered']} of the "
           f"{o['district_schools']} district high schools")
     liveness(L, at)
+    reflect("Does this match where you thought the cohort was working? Which part of the city surprises you?")
     share = o["schools_partnered"] / max(1, o["district_schools"])
     student_share = o["students_none"] / max(1, o["district_students"])
     kpis([
@@ -437,13 +439,14 @@ def screen_operating(L: D.Landscape, at: str):
          f"{o['schools_none']} district high schools with no partner listed. Most organizations overlap at "
          + ", ".join(f"{s['short']} ({s['orgs']})" for s in top[:-1]) + f" and {top[-1]['short']} ({top[-1]['orgs']})"
          + ". Click any circle to see who is there.")
-    reflect("Does this match where you thought the cohort was working? Which part of the city surprises you?")
 
 
 def screen_sharing(L: D.Landscape, at: str):
     o = L.overview
     title(f"{o['schools_3plus']} schools host three or more organizations, and {o['schools_multi']} host two or more")
     liveness(L, at)
+    reflect("Where two or more of you are in the same building: are you reaching the same students, the same grades, the same "
+            "goal areas? Who should talk before the next submission?")
     left, right = st.columns([1.1, 1])
     with left, st.container(border=True):
         heading("Schools with two or more organizations, most first")
@@ -468,14 +471,13 @@ def screen_sharing(L: D.Landscape, at: str):
         with st.expander("Which schools each pair shares"):
             for p in pairs:
                 st.markdown(f"**{D.org_label(p['org_a'])} + {D.org_label(p['org_b'])}**: " + "; ".join(p["school_list"]))
-    reflect("Where two or more of you are in the same building: are you reaching the same students, the same grades, the same "
-            "goal areas? Who should talk before the next submission?")
 
 
 def screen_gaps(L: D.Landscape, at: str):
     o = L.overview
     title(f"{o['schools_none']} district high schools have no partner listed, about {fmt(o['students_none'])} students")
     liveness(L, at)
+    reflect("Which of the neighborhood high schools at the top could one of you reach next year? Is there a reason none of us are there?")
     none = [s for s in L.coverage if s["orgs"] == 0]
     nbhd = [s for s in none if s["setting"] == "Neighborhood"]
     surveyed = [s for s in L.coverage if s.get("pses_tier") not in (None, "Suppressed") and s.get("pses_ci_high") is not None]
@@ -591,7 +593,6 @@ def screen_gaps(L: D.Landscape, at: str):
                              "Enrollment": s["school_enrollment"]} for s in one])
         st.dataframe(df1, hide_index=True, width="stretch", height=min(36 * len(df1) + 40, 36 * len(none) + 40),
                      column_config={"Enrollment": st.column_config.NumberColumn("Enrollment", format="%d", width="small")})
-    reflect("Which of the neighborhood high schools at the top could one of you reach next year? Is there a reason none of us are there?")
 
 
 def screen_organization(L: D.Landscape, at: str):
@@ -610,6 +611,7 @@ def screen_organization(L: D.Landscape, at: str):
     else:
         title(f"{name} listed {plural(len(mine), 'school')}; {len(shared)} of them have other organizations")
         liveness(L, at)
+    reflect("Who is at your schools that you have not spoken with? Is there a school on the gaps screen that fits your model?")
     only_you = sum(1 for r in mine if r["others"] == 0)
     partners = {p["org_b"] if p["org_a"] == org else p["org_a"] for p in L.org_pairs if org in (p["org_a"], p["org_b"])}
     my_goal_count = len({lab for p in L.programs if p["Organization"] == org for key, lab in D.GOALS if p.get(key) is True})
@@ -682,7 +684,6 @@ def screen_organization(L: D.Landscape, at: str):
                                         "Schools listed": st.column_config.Column("Schools listed", width="small"),
                                         "Schools with numbers": st.column_config.Column("Schools with numbers", width="small")})
             label("Add the missing schools or numbers to your submission and this page will pick them up on its next refresh.")
-    reflect("Who is at your schools that you have not spoken with? Is there a school on the gaps screen that fits your model?")
 
 
 # ---------------------------------------------------------------- app

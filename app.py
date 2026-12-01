@@ -591,7 +591,6 @@ def screen_gaps(L: D.Landscape, at: str):
                              "Enrollment": s["school_enrollment"]} for s in one])
         st.dataframe(df1, hide_index=True, width="stretch", height=min(36 * len(df1) + 40, 36 * len(none) + 40),
                      column_config={"Enrollment": st.column_config.NumberColumn("Enrollment", format="%d", width="small")})
-        label("Plain text on purpose: one organization at a school is not a problem by itself. It is where a second partner would add the most.")
     reflect("Which of the neighborhood high schools at the top could one of you reach next year? Is there a reason none of us are there?")
 
 

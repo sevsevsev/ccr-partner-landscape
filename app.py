@@ -490,43 +490,6 @@ def screen_organization(L: D.Landscape, at: str):
     reflect("Who is at your schools that you have not spoken with? Is there a school on the gaps screen that fits your model?")
 
 
-def screen_about(L: D.Landscape, at: str):
-    title("Where the numbers come from, and what was repaired")
-    liveness(L, at)
-    with st.container(border=True):
-        heading("Definitions")
-        st.markdown("""
-- Goal areas are the seven district College and Career Readiness (CCR) goal areas each program selected on its form. "Other" is whatever the program wrote in itself.
-- Overlap counts organizations, not programs. LULAC (LNESC) runs three federal TRIO programs and Philadelphia Academies, Inc. runs five programs, so a school with six programs may have only four organizations in the building.
-- "No partner listed" means no program in this year's submissions named the school. Schools with one organization are shown for discussion and are not flagged.
-- A blank cell means nothing was entered. A zero means the program entered 0. "Missing" means a program listed a school but gave no enrollment numbers.
-""")
-    with st.container(border=True):
-        heading("Sources")
-        st.markdown(f"""
-- Partner data: the SY26-27 CCR Program Data Google Sheet (tabs: Programs; Enrollment by School and Grade; Issues), read {at} and refreshed every {TTL_SECONDS // 60} minutes while this page is open.
-- The school list is every district-run school with grades 9 to 12 in the City of Philadelphia's public list of schools, except the Re-Engagement Center and special settings such as the juvenile justice and student transition centers. Charter schools are left out because the goal areas are district accountability measures. School names, student counts and map locations come from that list, matched to the sheet by each school's district ID number (ULCS code). The city list may be from a different year than this year's submissions.
-- Two entries in the city list were corrected: a duplicate Olney entry and an enrollment figure for The LINC that could not be right.
-- Philadelphia Academies, Inc. rows in the shared sheet are shifted one column to the left, because the comma in the organization's name was read as a column break when the submissions were combined. This page shifts them back and fills in each school's name from its ULCS code.
-""")
-    with st.container(border=True):
-        heading("Programs with schools or numbers missing")
-        df = pd.DataFrame([{"Status": "Missing", "Organization": D.org_label(r["organization"]), "Program": r["program"],
-                            "Schools listed": r["schools"], "Schools with numbers": r["schools_reported"], "What is missing": r["note"]}
-                           for r in L.data_gaps])
-        st.dataframe(watch_style(df, "Status", {"Missing"}), hide_index=True, width="stretch",
-                     column_config={"Status": st.column_config.Column("Status", width="small"),
-                                    "Schools listed": st.column_config.Column("Schools listed", width="small"),
-                                    "Schools with numbers": st.column_config.Column("Schools with numbers", width="small")})
-    with st.container(border=True):
-        heading("Problems found while combining the submissions")
-        st.dataframe(pd.DataFrame([{"Source file": r.get("Source file", "").replace("CCR Data Collection - ", ""), "Tab": r.get("Tab", ""),
-                                    "What is wrong": r.get("What's wrong", "")} for r in L.issues]), hide_index=True, width="stretch")
-    if st.button("Refresh data from the sheet"):
-        fetch_raw.clear()
-        st.rerun()
-
-
 # ---------------------------------------------------------------- app
 
 def main():
@@ -539,10 +502,12 @@ def main():
         st.Page(lambda: screen_sharing(L, at), title="Where partners share schools", url_path="sharing"),
         st.Page(lambda: screen_gaps(L, at), title="Where the gaps are", url_path="gaps"),
         st.Page(lambda: screen_organization(L, at), title="Your organization", url_path="organization"),
-        st.Page(lambda: screen_about(L, at), title="About the data", url_path="about"),
     ]
     with st.sidebar:
         st.markdown('<p class="sdp-label">SY26-27 CCR Partner Landscape</p>', unsafe_allow_html=True)
+        if st.button("Refresh data from the sheet"):
+            fetch_raw.clear()
+            st.rerun()
     st.navigation(pages, position="sidebar").run()
 
 

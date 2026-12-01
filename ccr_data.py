@@ -216,12 +216,16 @@ def load_boundary() -> dict:
 def school_coverage(district: list[dict], sorgs: list[dict]) -> list[dict]:
     """Every district high school joined to the partner data by ULCS code."""
     by_code = {s["ulcs"]: s for s in sorgs if s["ulcs"]}
+    # Fallback when a submission carries a different code for a school than the city list: match on the name.
+    norm = lambda n: re.sub(r"[^a-z0-9]", "", (n or "").lower())
+    by_name = {norm(s["school"]): s for s in sorgs if not s["ulcs"] or s["ulcs"] not in {d["ulcs"] for d in district}}
     seen = set()
     rows = []
     for d in district:
-        s = by_code.get(d["ulcs"])
+        s = by_code.get(d["ulcs"]) or by_name.get(norm(d["name"]))
         if s:
             seen.add(d["ulcs"])
+            seen.add(s["ulcs"])
         orgs = s["orgs"] if s else 0
         rows.append({
             "ulcs": d["ulcs"], "school": s["school"] if s else d["name"], "short": d["short"], "setting": d.get("setting"),
@@ -230,8 +234,9 @@ def school_coverage(district: list[dict], sorgs: list[dict]) -> list[dict]:
             "programs": s["programs"] if s else 0, "group": "none" if orgs == 0 else "one" if orgs == 1 else "multi",
             "org_list": s["org_list"] if s else "", "org_names": s["org_names"] if s else [],
         })
+    matched_names = {norm(r["school"]) for r in rows if r["orgs"] > 0}
     for s in sorgs:
-        if not s["ulcs"] or s["ulcs"] not in seen:
+        if (not s["ulcs"] or s["ulcs"] not in seen) and norm(s["school"]) not in matched_names:
             rows.append({"ulcs": s["ulcs"], "school": s["school"], "short": s["school"], "setting": None, "grade_org": None,
                          "school_enrollment": None, "lat": None, "lon": None, "virtual": False, "orgs": s["orgs"],
                          "orgs_with_numbers": s["orgs_with_numbers"], "programs": s["programs"],

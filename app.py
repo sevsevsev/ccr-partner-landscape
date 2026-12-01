@@ -140,13 +140,6 @@ def label(text: str):
     st.markdown(f'<p class="sdp-label">{text}</p>', unsafe_allow_html=True)
 
 
-def liveness(L: D.Landscape, at: str):
-    o = L.overview
-    label(f"Read from the shared Google Sheet {at}. {o['district_schools']} district high schools checked; "
-          f"{o['schools_none']} with no partner listed, {o['schools_one']} with one organization. "
-          f"{o['programs_no_school']} of {o['programs']} programs listed no schools.")
-
-
 def rate_text(s: dict) -> str:
     """The school's survey response rate as a whole percentage, or blank."""
     try:
@@ -459,7 +452,6 @@ def screen_operating(L: D.Landscape, at: str):
     o = L.overview
     title(f"{o['programs']} programs from {o['organizations']} organizations listed {o['schools_partnered']} of the "
           f"{o['district_schools']} district high schools")
-    liveness(L, at)
     reflect("Does this match where you thought the cohort was working? Which part of the city surprises you?")
     share = o["schools_partnered"] / max(1, o["district_schools"])
     student_share = o["students_none"] / max(1, o["district_students"])
@@ -482,7 +474,6 @@ def screen_operating(L: D.Landscape, at: str):
 def screen_sharing(L: D.Landscape, at: str):
     o = L.overview
     title(f"{o['schools_3plus']} schools host three or more organizations, and {o['schools_multi']} host two or more")
-    liveness(L, at)
     reflect("Where two or more of you are in the same building: are you reaching the same students, the same grades, the same "
             "goal areas? Who should talk before the next submission?")
     left, right = st.columns([1.1, 1])
@@ -511,7 +502,6 @@ def screen_sharing(L: D.Landscape, at: str):
 def screen_gaps(L: D.Landscape, at: str):
     o = L.overview
     title(f"{o['schools_none']} district high schools have no partner listed, about {fmt(o['students_none'])} students")
-    liveness(L, at)
     reflect("Which of these schools could one of you reach next year? Is there a reason none or fewer of us are there? What would need to change to expand to these schools?")
     none = [s for s in L.coverage if s["orgs"] == 0]
     nbhd = [s for s in none if s["setting"] == "Neighborhood"]
@@ -622,12 +612,10 @@ def screen_organization(L: D.Landscape, at: str):
     shared = [r for r in mine if r["others"] > 0]
     if not mine:
         title(f"{name} listed no schools this year")
-        liveness(L, at)
         st.markdown(f'<p class="sdp-watch"><b>No schools listed.</b> {name} cannot appear on the map or in any school\'s count until its '
                     f'submission names the schools it works in.</p>', unsafe_allow_html=True)
     else:
         title(f"{name} listed {plural(len(mine), 'school')}; {len(shared)} of them have other organizations")
-        liveness(L, at)
     reflect("Which other partner(s) are at your schools that you have not spoken with? Is there a school on the gaps screen that fits your model?")
     only_you = sum(1 for r in mine if r["others"] == 0)
     partners = {p["org_b"] if p["org_a"] == org else p["org_a"] for p in L.org_pairs if org in (p["org_a"], p["org_b"])}
@@ -712,6 +700,7 @@ def main():
         if st.button("Refresh data from the sheet"):
             fetch_raw.clear()
             st.rerun()
+        st.markdown(f'<p class="sdp-label">Data read {at}</p>', unsafe_allow_html=True)
     st.navigation(pages, position="sidebar").run()
 
 

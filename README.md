@@ -10,7 +10,7 @@ Built for a partner meeting: each screen carries one message, in reading order, 
 
 1. Where the cohort operates: the city map, navy circles sized by organizations, amber where no partner is listed.
 2. Where partners share schools: schools with two or more organizations, and the organization pairs that share the most schools.
-3. Where the gaps are: district high schools with no partner listed (flagged as Watch under a proposed threshold), then schools with one organization.
+3. Where the gaps are: schools where students report less access to college and career activities than the high school average across their whole likely range (a 95% Wilson interval), then district high schools with no partner listed (flagged as Watch under a proposed threshold), then schools with one organization.
 4. Your organization: pick a partner to see its schools against the cohort, who else is at each, shared partners, goal areas and submission status.
 
 Clicking a map circle or a bar opens the school card. Styling follows the SDP Strategic Partnerships dashboard design system
@@ -37,6 +37,7 @@ Deep folder trees push pyarrow's DLL path past the Windows path limit and `st.da
 | Programs, Enrollment by School and Grade, Issues | The shared Google Sheet, read through its public CSV endpoint (the sheet must stay shared as "Anyone with the link") | Every 10 minutes while the app is open, or the **Refresh data now** button in the sidebar |
 | District high school list, enrollment, locations | `data/district_schools.json`, built from the City of Philadelphia's public list of schools (downloaded 2026-11-12), matched by ULCS code, the district's school ID number | Replace the file to update |
 | City boundary | `data/philly_boundary.json`, simplified from the same open data | Static |
+| Students' reported access to college and career activities | `data/pses_ccr_sy2526.json`, built from the SY25-26 Philly School Experience Survey enrichment files (College & Career Readiness domain, item "Learn about jobs, college, or training after high school"), with item-level respondent counts | One survey per year; replace the file |
 
 To point the app at a different sheet, set `sheet_id` in `.streamlit/secrets.toml`:
 

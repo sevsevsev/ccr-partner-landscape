@@ -7,6 +7,7 @@ can be tested without the app; the app wraps `load_all` in a Streamlit cache.
 from __future__ import annotations
 
 import csv
+import math
 import io
 import json
 import re
@@ -213,8 +214,40 @@ def load_boundary() -> dict:
     return json.loads((DATA_DIR / "philly_boundary.json").read_text(encoding="utf-8"))
 
 
-def school_coverage(district: list[dict], sorgs: list[dict]) -> list[dict]:
-    """Every district high school joined to the partner data by ULCS code."""
+def wilson_interval(successes, n, z: float = 1.96):
+    """95% Wilson score interval for a share, in percentage points; (None, None) when there is no count."""
+    if not n or successes is None:
+        return None, None
+    p = successes / n
+    denom = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / denom
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+    return round(100 * max(0.0, centre - half), 1), round(100 * min(1.0, centre + half), 1)
+
+
+def pses_position(row: dict, average: float) -> str | None:
+    """'below', 'above' or 'about' average, by whether the whole 95% interval clears the average."""
+    lo, hi = row.get("pses_ci_low"), row.get("pses_ci_high")
+    if lo is None or hi is None or average is None:
+        return None
+    if hi < average:
+        return "below"
+    if lo > average:
+        return "above"
+    return "about"
+
+
+def load_pses() -> dict:
+    """PSES college and career access by school (SY25-26), keyed by ULCS, plus its metadata."""
+    path = DATA_DIR / "pses_ccr_sy2526.json"
+    if not path.exists():
+        return {"meta": {}, "by_ulcs": {}}
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    return {"meta": raw.get("meta", {}), "by_ulcs": {r["ulcs"]: r for r in raw.get("schools", [])}}
+
+
+def school_coverage(district: list[dict], sorgs: list[dict], pses: dict | None = None) -> list[dict]:
+    """Every district high school joined to the partner data by ULCS code, and to the PSES measure where it exists."""
     by_code = {s["ulcs"]: s for s in sorgs if s["ulcs"]}
     # Fallback when a submission carries a different code for a school than the city list: match on the name.
     norm = lambda n: re.sub(r"[^a-z0-9]", "", (n or "").lower())
@@ -241,6 +274,17 @@ def school_coverage(district: list[dict], sorgs: list[dict]) -> list[dict]:
                          "school_enrollment": None, "lat": None, "lon": None, "virtual": False, "orgs": s["orgs"],
                          "orgs_with_numbers": s["orgs_with_numbers"], "programs": s["programs"],
                          "group": "one" if s["orgs"] == 1 else "multi", "org_list": s["org_list"], "org_names": s["org_names"]})
+    by_pses = (pses or {}).get("by_ulcs", {})
+    for r in rows:
+        v = by_pses.get(r["ulcs"]) or {}
+        r["pses_pct_all"] = v.get("pct_all")
+        r["pses_tier"] = v.get("tier") if v else None
+        r["pses_responses"] = v.get("responses")
+        r["pses_response_rate"] = v.get("response_rate")
+        r["pses_district_mean"] = v.get("district_mean")
+        r["pses_n_item"] = v.get("n_item")
+        lo, hi = wilson_interval(v.get("n_all"), v.get("n_item"))
+        r["pses_ci_low"], r["pses_ci_high"] = lo, hi
     rows.sort(key=lambda r: (-r["orgs"], -(r["school_enrollment"] or 0), r["short"]))
     return rows
 
@@ -381,6 +425,7 @@ class Landscape:
     issues: list[dict]
     district: list[dict]
     boundary: dict
+    pses: dict = field(default_factory=dict)
     school_orgs: list[dict] = field(default_factory=list)
     coverage: list[dict] = field(default_factory=list)
     overview: dict = field(default_factory=dict)
@@ -404,8 +449,9 @@ def build(programs_raw, enrollment_raw, issues_raw, district=None, boundary=None
     issues = [dict(r) for r in issues_raw]
     boundary = boundary if boundary is not None else load_boundary()
     L = Landscape(programs, enrollment, issues, district, boundary)
+    L.pses = load_pses()
     L.school_orgs = school_orgs(enrollment, programs)
-    L.coverage = school_coverage(district, L.school_orgs)
+    L.coverage = school_coverage(district, L.school_orgs, L.pses)
     L.overview = overview(programs, enrollment, L.coverage)
     L.goal_coverage = goal_coverage(programs, enrollment)
     L.school_programs = school_programs(enrollment, programs)

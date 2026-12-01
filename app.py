@@ -30,6 +30,7 @@ SIZE_PX = {1: 12, 2: 17, 3: 23, 4: 29}
 GRADE_NAMES = {"g9": "9th", "g10": "10th", "g11": "11th", "g12": "12th"}
 TTL_SECONDS = 600
 NUDGE_PX = 20
+WATCH_STYLE = f"background-color: {WATCH_TINT}; color: {WATCH_INK}; font-weight: 700"
 LOGO = Path(__file__).parent / "assets" / "office-of-strategic-partnerships-color.png"
 
 st.set_page_config(page_title="SY26-27 CCR Partner Landscape", page_icon="🏫", layout="wide", initial_sidebar_state="auto")
@@ -52,6 +53,21 @@ html, body, [class*="st-"], .stApp, p, div, span, td, th, input, button, label {
 .sdp-watch {{ background: {WATCH_TINT}; border-radius: 8px; padding: 8px 12px; font-size: 14px; line-height: 20px; color: {INK}; margin: 0 0 16px 0; }}
 .sdp-watch b {{ color: {WATCH_INK}; }}
 .sdp-reflect {{ border-top: 1px solid {LINE}; padding-top: 12px; margin-top: 24px; font-size: 14px; line-height: 20px; color: {INK}; }}
+.sdp-findings {{ margin: 0 0 12px 0; padding-left: 20px; font-size: 14px; line-height: 20px; color: {INK}; }}
+.sdp-findings li {{ margin-bottom: 6px; }}
+.sdp-findings b {{ font-weight: 700; }}
+.sdp-measure {{ background: {SURFACE_SUBTLE}; border: 1px solid {LINE}; border-radius: 8px; padding: 12px 14px; margin: 0 0 14px 0; font-size: 14px; line-height: 20px; color: {INK}; }}
+.sdp-measure .q {{ font-weight: 700; }}
+.sdp-measure .opts {{ margin: 4px 0 0 0; padding-left: 20px; }}
+.sdp-measure .src {{ font-size: 12px; line-height: 16px; color: {INK_MUTED}; margin-top: 8px; }}
+.sdp-scroll {{ max-height: 560px; overflow-y: auto; border: 1px solid {LINE}; border-radius: 8px; }}
+table.sdp-table {{ border-collapse: collapse; width: 100%; font-size: 14px; line-height: 18px; color: {INK}; }}
+table.sdp-table th {{ position: sticky; top: 0; background: {SURFACE_SUBTLE}; color: {INK_MUTED}; font-weight: 400; font-size: 12px; line-height: 16px; text-align: left; padding: 8px 12px; border-bottom: 1px solid {LINE}; white-space: normal; vertical-align: bottom; }}
+table.sdp-table td {{ padding: 8px 12px; border-bottom: 1px solid {LINE}; vertical-align: middle; }}
+table.sdp-table th.num, table.sdp-table td.num {{ text-align: right; font-variant-numeric: tabular-nums; }}
+table.sdp-table td.watch {{ background: {WATCH_TINT}; color: {WATCH_INK}; font-weight: 700; white-space: nowrap; }}
+table.sdp-table .bar {{ display: inline-block; height: 10px; background: {CHART_CONTEXT}; border-radius: 2px; vertical-align: middle; margin-right: 6px; }}
+table.sdp-table td.muted {{ color: {INK_MUTED}; }}
 .sdp-reflect span {{ font-size: 12px; color: {INK_MUTED}; display: block; margin-bottom: 4px; }}
 [data-testid="stVerticalBlockBorderWrapper"] {{ background: {SURFACE}; border-radius: 8px; }}
 [data-testid="stVerticalBlockBorderWrapper"] > div {{ border-color: {LINE} !important; border-radius: 8px; }}
@@ -128,6 +144,43 @@ def liveness(L: D.Landscape, at: str):
           f"{o['programs_no_school']} of {o['programs']} programs listed no schools.")
 
 
+def rate_text(s: dict) -> str:
+    """The school's survey response rate as a whole percentage, or blank."""
+    try:
+        return f"{float(str(s.get('pses_response_rate')).rstrip('%')):.0f}%" if s.get("pses_response_rate") else ""
+    except ValueError:
+        return ""
+
+
+def pses_cell(s: dict) -> str:
+    """Table text for the survey measure: a percentage with its tier, or why it is missing."""
+    if s.get("pses_tier") is None:
+        return "Not surveyed"
+    if s["pses_tier"] == "Suppressed":
+        return "Missing (low response)"
+    return f"{s['pses_pct_all']:.0f}% · {s['pses_tier']}"
+
+
+def pses_sentence(s: dict) -> str:
+    if s.get("pses_tier") is None:
+        return "This school is not in the SY25-26 Philly School Experience Survey enrichment analysis."
+    if s["pses_tier"] == "Suppressed":
+        return "Students' answers on college and career activities are suppressed for SY25-26 because too few responded."
+    n = f"{s['pses_responses']:,} responses" if s.get("pses_responses") else ""
+    try:
+        rate = f", {float(str(s['pses_response_rate']).rstrip('%')):.0f}% response rate" if s.get("pses_response_rate") else ""
+    except ValueError:
+        rate = ""
+    rng = (f", likely range {s['pses_ci_low']:.0f} to {s['pses_ci_high']:.0f}% from {fmt(s.get('pses_n_item'))} answers on this item"
+           if s.get("pses_ci_low") is not None else "")
+    return (f"{s['pses_pct_all']:.0f}% of students say all students at this school can learn about jobs, college or training after high school "
+            f"(district {s['pses_district_mean']:.0f}%{rng}): {s['pses_tier'].lower()}. {n}{rate}.")
+
+
+def watch_cells(df, column: str, flagged: set):
+    return [WATCH_STYLE if v in flagged else "" for v in df[column]]
+
+
 def kpis(items: list[tuple[str, str, str]]):
     """One quiet row of key numbers: (figure, label, watch word or empty). No colour unless a Watch word is given."""
     cols = st.columns(len(items))
@@ -161,6 +214,8 @@ def open_school_if_clicked(L: D.Landscape, event, key: str):
     """Open the school card once per click; a persisting chart selection must not reopen it on every rerun."""
     name = selected_point(event)
     token = f"{key}:{name}" if name else None
+    if not name:
+        st.session_state["opened_for"] = None  # a cleared selection lets the same school open again later
     if name and st.session_state.get("opened_for") != token:
         st.session_state["opened_for"] = token
         school_card(L, name)
@@ -195,6 +250,7 @@ def school_card(L: D.Landscape, school: str):
         st.markdown(f'<p class="sdp-watch"><b>None listed.</b> No partner program listed this school for 2026-27. '
                     f'{L.overview["programs_no_school"]} programs did not list any schools, so one of them may still be here.</p>',
                     unsafe_allow_html=True)
+        body(pses_sentence(cov))
         return
     so = next((s for s in L.school_orgs if s["school"] == school), None)
     if so:
@@ -207,6 +263,7 @@ def school_card(L: D.Landscape, school: str):
     sg = L.school_goals.get(school, {"covered": [], "not_covered": []})
     body("Goal areas a partner here selected: " + ("; ".join(sg["covered"]) or "none") + ".")
     body("Goal areas no partner here selected: " + ("; ".join(sg["not_covered"]) or "none") + ".")
+    body(pses_sentence(cov))
     rows = [r for r in L.enrollment if r["school"] == school]
     table = []
     for o in sorted({r["organization"] for r in rows}):
@@ -420,22 +477,107 @@ def screen_gaps(L: D.Landscape, at: str):
     liveness(L, at)
     none = [s for s in L.coverage if s["orgs"] == 0]
     nbhd = [s for s in none if s["setting"] == "Neighborhood"]
-    if nbhd:
-        st.markdown(f'<p class="sdp-body"><b>{len(nbhd)} of them are neighborhood high schools</b> with {fmt(sum(s["school_enrollment"] or 0 for s in nbhd))} '
-                    f'students: {", ".join(s["short"] for s in nbhd)}.</p>', unsafe_allow_html=True)
+    surveyed = [s for s in L.coverage if s.get("pses_tier") not in (None, "Suppressed") and s.get("pses_ci_high") is not None]
+    suppressed = sum(1 for s in L.coverage if s.get("pses_tier") == "Suppressed")
+    hs_avg = (sum(s["pses_pct_all"] for s in surveyed) / len(surveyed)) if surveyed else None
+    district_mean = next((s["pses_district_mean"] for s in L.coverage if s.get("pses_district_mean")), None)
+    position = {s["school"]: D.pses_position(s, hs_avg) for s in surveyed} if hs_avg else {}
+    below = sorted([s for s in surveyed if position[s["school"]] == "below"], key=lambda s: s["pses_ci_high"])
+    about = [s for s in surveyed if position[s["school"]] == "about"]
+    above = [s for s in surveyed if position[s["school"]] == "above"]
+    with st.container(border=True):
+        if hs_avg is None:
+            heading("Students' reported access to college and career activities")
+            body("The survey file is not available, so this view is empty.")
+        else:
+            thin = [s for s in below if s["orgs"] <= 1]
+            none_b = [s for s in below if s["orgs"] == 0]
+            crowded = [s for s in below if s["orgs"] >= 3]
+            heading(f"At {len(below)} of the {len(surveyed)} surveyed high schools, students report less access to college and career "
+                    f"activities than the high school average, even at the top of their likely range")
+            items = [
+                f"<li><b>{len(below)} of {len(surveyed)}</b> surveyed district high schools are below the high school average of "
+                f"<b>{hs_avg:.0f}%</b> across their whole likely range; <b>{len(about)}</b> cannot be told apart from the average and "
+                f"<b>{len(above)}</b> are above it.</li>",
+            ]
+            if below:
+                one_b = [s for s in below if s["orgs"] == 1]
+                if none_b:
+                    items.append(f"<li><b>{len(none_b)}</b> of the {len(below)} have no partner listed: " + ", ".join(x["short"] for x in none_b) + ".</li>")
+                if one_b:
+                    items.append(f"<li><b>{len(one_b)}</b> have only one organization: "
+                                 + ", ".join(f"{x['short']} ({D.org_label(x['org_names'][0])})" for x in one_b) + ".</li>")
+                if crowded:
+                    items.append(f"<li><b>{len(crowded)}</b> have three or more organizations and students still report less access: "
+                                 + ", ".join(x["short"] for x in crowded) + ".</li>")
+                items.append("<li>The lowest are " + ", ".join(f"{x['short']} ({x['pses_pct_all']:.0f}%, likely range {x['pses_ci_low']:.0f} to {x['pses_ci_high']:.0f}%)" for x in below[:3]) + ".</li>")
+            st.markdown('<ul class="sdp-findings">' + "".join(items) + "</ul>", unsafe_allow_html=True)
+            ex_b = below[0] if below else None
+            ex_a = min(about, key=lambda x: abs(x["pses_pct_all"] - hs_avg)) if about else None
+            example = ""
+            if ex_b and ex_a:
+                example = (f"For example, {ex_b['short']} shows {ex_b['pses_pct_all']:.0f}% with a likely range of {ex_b['pses_ci_low']:.0f} to "
+                           f"{ex_b['pses_ci_high']:.0f}%, all under {hs_avg:.0f}%, so it counts. {ex_a['short']} shows {ex_a['pses_pct_all']:.0f}% "
+                           f"with a likely range of {ex_a['pses_ci_low']:.0f} to {ex_a['pses_ci_high']:.0f}%, which crosses {hs_avg:.0f}%, so it is "
+                           "about average.")
+            st.markdown(
+                '<div class="sdp-measure">'
+                '<div>Students were asked: <span class="q">"Even if you don\'t do this yourself, does your school have these activities for '
+                'students (before, during, or after school)?"</span> For the activity <span class="q">"Learn about jobs, college, or training '
+                'after high school"</span> they could answer:</div>'
+                '<ul class="opts"><li>Yes, all students can do this.</li><li>Yes, but only some students can do this.</li>'
+                '<li>No, our school does not have this.</li></ul>'
+                '<div style="margin-top:6px"><span class="q">The percentage</span> is the share of a school&#39;s respondents who chose the first answer.</div>'
+                '<div style="margin-top:6px"><span class="q">The likely range</span> allows for the fact that only some students answered. '
+                'If every student had answered, the school&#39;s true share would almost certainly fall somewhere in that range. The range is '
+                'narrow where many students answered and wide where few did.</div>'
+                '<div style="margin-top:6px"><span class="q">Below average</span> means the whole likely range sits under the high school '
+                f'average of {hs_avg:.0f}%, so the gap is real and not a quirk of who happened to answer. ' + example + '</div>'
+                f'<div style="margin-top:6px">The high school average is the simple average across the {len(surveyed)} district high schools '
+                f'that met the survey&#39;s response threshold; {suppressed} did not and show as Missing below.</div>'
+                f'<div class="src">Philly School Experience Survey (PSES), SY25-26, enrichment analysis, College &amp; Career Readiness domain. '
+                f'The likely range is a 95% confidence interval (Wilson score) from each school&#39;s respondent count on this item. The survey&#39;s '
+                f'all-school district mean is {district_mean:.0f}%. Student counts are from the city school list.</div>'
+                '</div>', unsafe_allow_html=True)
+            if below:
+                rows_html = []
+                for x in below:
+                    status = '<td class="watch">None listed</td>' if x["orgs"] == 0 else "<td></td>"
+                    rows_html.append(
+                        f"<tr>{status}<td>{x['school']}</td>"
+                        f"<td class=\"num\">{x['pses_pct_all']:.0f}%</td>"
+                        f"<td class=\"num\">{rate_text(x)}</td>"
+                        f"<td class=\"num\">{x['orgs']}</td>"
+                        f"<td class=\"num\">{fmt(x['school_enrollment'])}</td>"
+                        f"<td class=\"muted\">{x['setting'] or ''}</td></tr>")
+                st.markdown(
+                    '<div class="sdp-scroll"><table class="sdp-table"><thead><tr>'
+                    '<th>Status</th><th>School, lowest first</th>'
+                    '<th class="num">Students who say all students can learn about jobs, college, or training</th>'
+                    '<th class="num">Survey response rate</th>'
+                    '<th class="num">Partner organizations listed</th>'
+                    '<th class="num">Students (city list)</th><th>School type</th>'
+                    '</tr></thead><tbody>' + "".join(rows_html) + '</tbody></table></div>', unsafe_allow_html=True)
+            else:
+                body(f"No surveyed high school sits below the average across its whole likely range. {len(surveyed)} schools were checked.")
     st.markdown('<p class="sdp-note">Proposed threshold: a school counts as a gap when no partner program listed it this year. '
                 'Schools with one organization are shown below for discussion, not flagged.</p>', unsafe_allow_html=True)
-    left, right = st.columns([1.15, 1])
+    left, right = st.container(), st.container()
     none.sort(key=lambda s: (D.SETTING_ORDER.index(s["setting"]) if s["setting"] in D.SETTING_ORDER else 9, -(s["school_enrollment"] or 0)))
     with left, st.container(border=True):
         heading("No partner listed, grouped by school type, largest first")
+        survey_col = "Students saying all can learn about jobs or college"
         df = pd.DataFrame([{"Status": "None listed", "School type": s["setting"] or "Not categorized", "School": s["school"],
-                            "Grades": s["grade_org"] or "", "Students": s["school_enrollment"]} for s in none])
-        st.dataframe(watch_style(df, "Status", {"None listed"}), hide_index=True, width="stretch", height=36 * len(df) + 40,
+                            "Grades": s["grade_org"] or "", "Students": s["school_enrollment"], survey_col: pses_cell(s)} for s in none])
+        flagged = {"Missing (low response)", "Not surveyed"} | {pses_cell(s) for s in none if s.get("pses_tier") == "Priority need"}
+        styled = (df.style.apply(lambda col: watch_cells(df, "Status", {"None listed"}), subset=["Status"])
+                  .apply(lambda col: watch_cells(df, survey_col, flagged), subset=[survey_col]))
+        st.dataframe(styled, hide_index=True, width="stretch", height=36 * len(df) + 40,
                      column_config={"Students": st.column_config.ProgressColumn("Students", format="%d", min_value=0,
-                                                                                  max_value=int(df["Students"].max() or 1)),
+                                                                                  max_value=int(df["Students"].max() or 1), width="small"),
                                     "Status": st.column_config.Column("Status", width="small"),
-                                    "Grades": st.column_config.Column("Grades", width="small")})
+                                    "Grades": st.column_config.Column("Grades", width="small"),
+                                    "School type": st.column_config.Column("School type", width="medium")})
         label(f"Students are from the city school list. {o['programs_no_school']} programs listed no schools, so some of these may "
               "have a partner after all. Charter high schools are not included. CTE is career and technical education; EOP is the "
               "district's Educational Options Program.")
@@ -486,13 +628,16 @@ def screen_organization(L: D.Landscape, at: str):
     with right, st.container(border=True):
         heading("Your schools and who else is there")
         if mine:
+            cov_by_school = {s["school"]: s for s in L.coverage}
             df = pd.DataFrame([{"School": r["school"],
                                 "Other organizations there": "; ".join(D.org_label(x) for x in r["others_list"]) or "Only you",
-                                "Your enrollment": "Missing" if r["own_students"] is None else fmt(r["own_students"])} for r in mine])
+                                "Your enrollment": "Missing" if r["own_students"] is None else fmt(r["own_students"]),
+                                "Students saying all can learn about jobs or college": pses_cell(cov_by_school.get(r["school"], {}))} for r in mine])
             st.dataframe(watch_style(df, "Your enrollment", {"Missing"}), hide_index=True, width="stretch", height=min(420, 36 * len(df) + 40),
                          column_config={"School": st.column_config.Column("School", width="medium"),
                                         "Other organizations there": st.column_config.Column("Other organizations there", width="large"),
-                                        "Your enrollment": st.column_config.Column("Your enrollment", width="small")})
+                                        "Your enrollment": st.column_config.Column("Your enrollment", width="small"),
+                                        "Students saying all can learn about jobs or college": st.column_config.Column("Students saying all can learn about jobs or college", width="medium")})
         else:
             body("Nothing to show until schools are listed.")
     left, right = st.columns([1, 1.1])

@@ -496,8 +496,10 @@ def screen_gaps(L: D.Landscape, at: str):
             thin = [s for s in below if s["orgs"] <= 1]
             none_b = [s for s in below if s["orgs"] == 0]
             crowded = [s for s in below if s["orgs"] >= 3]
-            heading(f"At {len(below)} of the {len(surveyed)} surveyed high schools, students report less access to college and career "
-                    f"activities than the high school average, even at the top of their likely range")
+            body("Each spring, students answer the Philly School Experience Survey. One question asks whether their school has activities "
+                 "to learn about jobs, college, or training after high school, and whether all students can take part.")
+            heading(f"On the 2026 survey, students at {len(below)} of the {len(surveyed)} surveyed high schools reported less access to "
+                    f"college and career activities than the high school average, even at the top of their likely range")
             items = [
                 f"<li><b>{len(below)} of {len(surveyed)}</b> surveyed district high schools are below the high school average of "
                 f"<b>{hs_avg:.0f}%</b> across their whole likely range; <b>{len(about)}</b> cannot be told apart from the average and "
@@ -525,7 +527,7 @@ def screen_gaps(L: D.Landscape, at: str):
                            "about average.")
             st.markdown(
                 '<div class="sdp-measure">'
-                '<div>Students were asked: <span class="q">"Even if you don\'t do this yourself, does your school have these activities for '
+                '<div>The exact question: <span class="q">"Even if you don\'t do this yourself, does your school have these activities for '
                 'students (before, during, or after school)?"</span> For the activity <span class="q">"Learn about jobs, college, or training '
                 'after high school"</span> they could answer:</div>'
                 '<ul class="opts"><li>Yes, all students can do this.</li><li>Yes, but only some students can do this.</li>'

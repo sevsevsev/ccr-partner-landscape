@@ -241,7 +241,7 @@ def school_card(L: D.Landscape, school: str):
     if cov["orgs"] > 0:
         bits.append(f"{plural(cov['orgs'], 'organization')} · {plural(cov['programs'], 'program')}")
     if cov["school_enrollment"] is not None:
-        bits.append(f"{fmt(cov['school_enrollment'])} students (city school list)")
+        bits.append(f"enrollment {fmt(cov['school_enrollment'])} (city school list)")
     if cov["grade_org"]:
         bits.append(f"grades {cov['grade_org']}")
     if cov["setting"]:
@@ -538,7 +538,7 @@ def screen_gaps(L: D.Landscape, at: str):
                 f'that met the survey&#39;s response threshold; {suppressed} did not and show as Missing below.</div>'
                 f'<div class="src">Philly School Experience Survey (PSES), SY25-26, enrichment analysis, College &amp; Career Readiness domain. '
                 f'The likely range is a 95% confidence interval (Wilson score) from each school&#39;s respondent count on this item. The survey&#39;s '
-                f'all-school district mean is {district_mean:.0f}%. Student counts are from the city school list.</div>'
+                f'all-school district mean is {district_mean:.0f}%. Enrollment is from the city school list.</div>'
                 '</div>', unsafe_allow_html=True)
             if below:
                 rows_html = []
@@ -557,35 +557,40 @@ def screen_gaps(L: D.Landscape, at: str):
                     '<th class="num">Students who say all students can learn about jobs, college, or training</th>'
                     '<th class="num">Survey response rate</th>'
                     '<th class="num">Partner organizations listed</th>'
-                    '<th class="num">Students (city list)</th><th>School type</th>'
+                    '<th class="num">Enrollment</th><th>School type</th>'
                     '</tr></thead><tbody>' + "".join(rows_html) + '</tbody></table></div>', unsafe_allow_html=True)
             else:
                 body(f"No surveyed high school sits below the average across its whole likely range. {len(surveyed)} schools were checked.")
     left, right = st.container(), st.container()
-    none.sort(key=lambda s: (D.SETTING_ORDER.index(s["setting"]) if s["setting"] in D.SETTING_ORDER else 9, -(s["school_enrollment"] or 0)))
+    def setting_rank(s):
+        for i, name in enumerate(D.SETTING_ORDER):
+            if (s["setting"] or "").startswith(name):
+                return i
+        return len(D.SETTING_ORDER)
+    none.sort(key=lambda s: (setting_rank(s), -(s["school_enrollment"] or 0)))
     with left, st.container(border=True):
         heading("No partner listed, grouped by school type, largest first")
         survey_col = "Students saying all can learn about jobs or college"
         df = pd.DataFrame([{"School type": s["setting"] or "Not categorized", "School": s["school"],
-                            "Grades": s["grade_org"] or "", "Students": s["school_enrollment"], survey_col: pses_cell(s)} for s in none])
+                            "Grades": s["grade_org"] or "", "Enrollment": s["school_enrollment"], survey_col: pses_cell(s)} for s in none])
         flagged = {"Missing (low response)", "Not surveyed"} | {pses_cell(s) for s in none if s.get("pses_tier") == "Priority need"}
         styled = df.style.apply(lambda col: watch_cells(df, survey_col, flagged), subset=[survey_col])
         st.dataframe(styled, hide_index=True, width="stretch", height=36 * len(df) + 40,
-                     column_config={"Students": st.column_config.ProgressColumn("Students", format="%d", min_value=0,
-                                                                                  max_value=int(df["Students"].max() or 1), width="small"),
+                     column_config={"Enrollment": st.column_config.ProgressColumn("Enrollment", format="%d", min_value=0,
+                                                                                  max_value=int(df["Enrollment"].max() or 1), width="small"),
                                     "Grades": st.column_config.Column("Grades", width="small"),
                                     "School type": st.column_config.Column("School type", width="medium")})
         label(f"Students are from the city school list. {o['programs_no_school']} programs listed no schools, so some of these may "
-              "have a partner after all. Charter high schools are not included. CTE is career and technical education; EOP is the "
-              "district's Educational Options Program.")
+              "have a partner after all. Charter high schools are not included. School type is from the District's master school list: neighborhood schools admit by catchment, citywide and special "
+              "admission schools draw from across the city, and EOP is the Educational Options Program.")
     with right, st.container(border=True):
         heading(f"One organization listed, {o['schools_one']} schools")
         one = [s for s in L.coverage if s["orgs"] == 1]
         one.sort(key=lambda s: -(s["school_enrollment"] or 0))
         df1 = pd.DataFrame([{"School": s["school"], "The one organization": D.org_label(s["org_names"][0]) if s["org_names"] else "",
-                             "Students": s["school_enrollment"]} for s in one])
+                             "Enrollment": s["school_enrollment"]} for s in one])
         st.dataframe(df1, hide_index=True, width="stretch", height=min(36 * len(df1) + 40, 36 * len(none) + 40),
-                     column_config={"Students": st.column_config.NumberColumn("Students", format="%d", width="small")})
+                     column_config={"Enrollment": st.column_config.NumberColumn("Enrollment", format="%d", width="small")})
         label("Plain text on purpose: one organization at a school is not a problem by itself. It is where a second partner would add the most.")
     reflect("Which of the neighborhood high schools at the top could one of you reach next year? Is there a reason none of us are there?")
 

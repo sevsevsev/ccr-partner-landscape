@@ -1,8 +1,9 @@
-"""SY26-27 CCR Partner Landscape, a Streamlit app fed by the shared Google Sheet."""
+"""SY26-27 CCR Partner Landscape: a meeting dashboard, one message per screen, fed by the shared Google Sheet."""
 from __future__ import annotations
 
 import datetime as dt
 import math
+from pathlib import Path
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -10,21 +11,51 @@ import streamlit as st
 
 import ccr_data as D
 
-ACCENT = "#2a78d6"
-MUTED = "#c3c2b7"
-HOLLOW_STROKE = "#898781"
-GRID = "#e1e0d9"
-SIZE_PX = {0: 9, 1: 11, 2: 16, 3: 22, 4: 28}
-GROUP_LABELS = {"multi": "Two or more partner organizations", "one": "One partner organization", "none": "No partner listed"}
+# Design tokens from the SDP Strategic Partnerships Dashboard Design System.
+INK = "#0b315b"
+INK_MUTED = "#4a5568"
+ACCENT = "#006995"
+LINE = "#d9dde3"
+SURFACE = "#ffffff"
+SURFACE_SUBTLE = "#f5f6f8"
+CHART_1 = INK
+CHART_CONTEXT = "#aab2c0"
+WATCH = "#ffaa30"
+WATCH_INK = "#8a5a00"
+WATCH_TINT = "#fff4e0"
+NOTE_TINT = "#e8f2f7"
+FONT = "Arial, Helvetica, sans-serif"
+
+SIZE_PX = {1: 12, 2: 17, 3: 23, 4: 29}
 GRADE_NAMES = {"g9": "9th", "g10": "10th", "g11": "11th", "g12": "12th"}
-SHORT_GOAL = {"9th graders on track": "9th on track", "4-year graduation rate": "4-yr graduation", "Algebra, Biology & Literature": "Alg/Bio/Lit",
-              "CTE coursework": "CTE courses", "College-ready coursework": "College-ready courses", "FAFSA completion": "FAFSA",
-              "College enrollment": "College enrollment"}
 TTL_SECONDS = 600
 MAP_ZOOM = 10.75
-NUDGE_PX = 20  # how far apart two schools in the same building are drawn
+NUDGE_PX = 20
+LOGO = Path(__file__).parent / "assets" / "office-of-strategic-partnerships-color.png"
 
-st.set_page_config(page_title="SY26-27 CCR Partner Landscape", page_icon="🏫", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="SY26-27 CCR Partner Landscape", page_icon="🏫", layout="wide", initial_sidebar_state="auto")
+
+CSS = f"""
+<style>
+html, body, [class*="st-"], .stApp, p, div, span, td, th, input, button, label {{ font-family: {FONT} !important; }}
+[data-testid="stIconMaterial"], .material-symbols-rounded, span[class*="material-symbols"] {{ font-family: "Material Symbols Rounded" !important; }}
+.stApp {{ color: {INK}; }}
+.sdp-title {{ font-size: 24px; line-height: 30px; font-weight: 700; color: {INK}; margin: 0 0 8px 0; }}
+.sdp-heading {{ font-size: 16px; line-height: 22px; font-weight: 700; color: {INK}; margin: 0 0 8px 0; }}
+.sdp-body {{ font-size: 14px; line-height: 20px; color: {INK}; margin: 0 0 8px 0; }}
+.sdp-label {{ font-size: 12px; line-height: 16px; color: {INK_MUTED}; margin: 0 0 16px 0; }}
+.sdp-metric {{ font-size: 32px; line-height: 36px; font-weight: 700; color: {INK}; margin: 0; }}
+.sdp-note {{ background: {NOTE_TINT}; border-radius: 8px; padding: 8px 12px; font-size: 14px; line-height: 20px; color: {INK}; margin: 0 0 16px 0; }}
+.sdp-watch {{ background: {WATCH_TINT}; border-radius: 8px; padding: 8px 12px; font-size: 14px; line-height: 20px; color: {INK}; margin: 0 0 16px 0; }}
+.sdp-watch b {{ color: {WATCH_INK}; }}
+.sdp-reflect {{ border-top: 1px solid {LINE}; padding-top: 12px; margin-top: 24px; font-size: 14px; line-height: 20px; color: {INK}; }}
+.sdp-reflect span {{ font-size: 12px; color: {INK_MUTED}; display: block; margin-bottom: 4px; }}
+[data-testid="stVerticalBlockBorderWrapper"] {{ background: {SURFACE}; border-radius: 8px; }}
+[data-testid="stVerticalBlockBorderWrapper"] > div {{ border-color: {LINE} !important; border-radius: 8px; }}
+[data-testid="stSidebarNav"] a span {{ font-size: 14px; }}
+h1, h2, h3 {{ color: {INK}; }}
+</style>
+"""
 
 
 # ---------------------------------------------------------------- data
@@ -32,7 +63,7 @@ st.set_page_config(page_title="SY26-27 CCR Partner Landscape", page_icon="🏫",
 @st.cache_data(ttl=TTL_SECONDS, show_spinner="Reading the Google Sheet…")
 def fetch_raw(sheet_id: str) -> tuple[list[dict], list[dict], list[dict], str]:
     raw = tuple(D.fetch_tab(D.TABS[k], sheet_id) for k in ("programs", "enrollment", "issues"))
-    return (*raw, dt.datetime.now().strftime("%b %d, %Y %H:%M"))
+    return (*raw, dt.datetime.now().strftime("%d %b %Y, %I:%M %p").lstrip("0"))
 
 
 def get_landscape() -> tuple[D.Landscape, str]:
@@ -43,17 +74,18 @@ def get_landscape() -> tuple[D.Landscape, str]:
     try:
         p, e, i, at = fetch_raw(sheet_id)
     except Exception as exc:  # noqa: BLE001
-        st.error(f"Could not read the Google Sheet. Check that it is shared with \"Anyone with the link\", then click Refresh data now. (Technical details: {exc})")
+        st.markdown(CSS, unsafe_allow_html=True)
+        st.markdown('<p class="sdp-title">The Google Sheet could not be read</p>', unsafe_allow_html=True)
+        st.markdown(f'<p class="sdp-watch"><b>Check</b> that the sheet is shared with "Anyone with the link", then reload this page. '
+                    f'Technical details: {exc}</p>', unsafe_allow_html=True)
+        if st.button("Try again"):
+            fetch_raw.clear()
+            st.rerun()
         st.stop()
     return D.build(p, e, i), at
 
 
-# ---------------------------------------------------------------- state and helpers
-
-def init_state():
-    for k, v in {"org": "", "goal": "", "school": "", "group": "", "show_all": False}.items():
-        st.session_state.setdefault(k, v)
-
+# ---------------------------------------------------------------- helpers
 
 def fmt(n) -> str:
     return "" if n is None else f"{n:,}"
@@ -63,14 +95,6 @@ def plural(n: int, word: str) -> str:
     return f"{n} {word}{'' if n == 1 else 's'}"
 
 
-def orgs_at(rows: list[dict], goal: str, org: str) -> set[str]:
-    return {r["organization"] for r in rows if (not goal or goal in r["goals"]) and (not org or r["organization"] == org)}
-
-
-def school_matches(s: dict, rows: list[dict], goal: str, org: str, group: str, n: int) -> bool:
-    return (not group or s["group"] == group) and (not org or any(r["organization"] == org for r in rows)) and (not goal or n > 0)
-
-
 def rows_by_school(L: D.Landscape) -> dict[str, list[dict]]:
     out: dict[str, list[dict]] = {}
     for r in L.school_programs:
@@ -78,8 +102,40 @@ def rows_by_school(L: D.Landscape) -> dict[str, list[dict]]:
     return out
 
 
+def title(text: str):
+    st.markdown(f'<p class="sdp-title">{text}</p>', unsafe_allow_html=True)
+
+
+def heading(text: str):
+    st.markdown(f'<p class="sdp-heading">{text}</p>', unsafe_allow_html=True)
+
+
+def body(text: str):
+    st.markdown(f'<p class="sdp-body">{text}</p>', unsafe_allow_html=True)
+
+
+def label(text: str):
+    st.markdown(f'<p class="sdp-label">{text}</p>', unsafe_allow_html=True)
+
+
+def liveness(L: D.Landscape, at: str):
+    o = L.overview
+    label(f"Read from the shared Google Sheet {at}. {o['district_schools']} district high schools checked; "
+          f"{o['schools_none']} with no partner listed, {o['schools_one']} with one organization. "
+          f"{o['programs_no_school']} of {o['programs']} programs listed no schools.")
+
+
+def reflect(text: str):
+    st.markdown(f'<div class="sdp-reflect"><span>Reflect</span>{text}</div>', unsafe_allow_html=True)
+
+
+def chart_layout(fig: go.Figure, **kw):
+    fig.update_layout(plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)", font=dict(family=FONT, color=INK, size=13),
+                      hoverlabel=dict(bgcolor=SURFACE, font=dict(family=FONT, color=INK, size=12), bordercolor=LINE), **kw)
+    return fig
+
+
 def selected_point(event) -> str | None:
-    """The school name carried by a clicked Plotly point, if any."""
     try:
         pts = event.selection.points if event and event.selection else []
     except AttributeError:
@@ -90,92 +146,88 @@ def selected_point(event) -> str | None:
     return picked[0] if isinstance(picked, list) else picked
 
 
-def pick_school(name: str | None):
-    if name and name != st.session_state.school:
-        st.session_state.school = name
-        st.rerun()
+def open_school_if_clicked(L: D.Landscape, event, key: str):
+    """Open the school card once per click; a persisting chart selection must not reopen it on every rerun."""
+    name = selected_point(event)
+    token = f"{key}:{name}" if name else None
+    if name and st.session_state.get("opened_for") != token:
+        st.session_state["opened_for"] = token
+        school_card(L, name)
 
 
-def chart_layout(fig: go.Figure, **kw):
-    fig.update_layout(plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)", hoverlabel=dict(bgcolor="white", font_size=12), **kw)
-    return fig
+def watch_style(df: pd.DataFrame, column: str, flagged: set[str]):
+    def style(col):
+        return [f"background-color: {WATCH_TINT}; color: {WATCH_INK}; font-weight: 700" if v in flagged else "" for v in col]
+    return df.style.apply(style, subset=[column])
 
 
-# ---------------------------------------------------------------- header and filters
+# ---------------------------------------------------------------- school card (one detail, everywhere)
 
-def render_header(L: D.Landscape, loaded_at: str):
-    o = L.overview
-    st.title("SY26-27 CCR Partner Landscape")
-    st.markdown(
-        f"{o['programs']} programs from {o['organizations']} organizations listed the schools where they work in the 2026-27 school year "
-        f"(SY26-27) and the district College and Career Readiness (CCR) goal areas they work on. {o['schools_3plus']} schools have three "
-        "or more partner organizations. Use this page to see where organizations overlap, which district high schools have no partner "
-        "listed, and who you could coordinate with."
-    )
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Schools with two or more partner organizations", o["schools_multi"])
-    c2.metric("Schools with one partner organization", o["schools_one"])
-    c3.metric("District high schools with no partner listed", o["schools_none"], f"{fmt(o['students_none'])} students in those schools", delta_color="off")
-    c4.metric("Programs that listed no schools", o["programs_no_school"], "not on the map or in the school lists", delta_color="off")
-
-
-def render_filters(L: D.Landscape, loaded_at: str):
-    with st.container(border=True):
-        c1, c2, c3, c4, c5 = st.columns([1.2, 1.2, 1.2, 1.2, 0.9])
-        c1.selectbox("Your organization", [""] + L.organizations, format_func=lambda v: "All organizations" if v == "" else D.org_label(v), key="org")
-        c2.selectbox("Goal area", [""] + D.GOAL_LABELS, format_func=lambda v: "All goal areas" if v == "" else v, key="goal")
-        schools = sorted(L.coverage, key=lambda s: s["short"])
-        names = [""] + [s["school"] for s in schools]
-        labels = {s["school"]: s["short"] + (" (no partner listed)" if s["orgs"] == 0 else "") for s in schools}
-        idx = names.index(st.session_state.school) if st.session_state.school in names else 0
-        picked = c3.selectbox("School", names, index=idx, format_func=lambda v: "All schools" if v == "" else labels.get(v, v))
-        if picked != st.session_state.school:
-            st.session_state.school = picked
-            st.rerun()
-        c4.selectbox("Show schools with", [""] + list(GROUP_LABELS), format_func=lambda v: "Any number of partners" if v == "" else GROUP_LABELS[v], key="group")
-        with c5:
-            st.write("")
-            b1, b2 = st.columns(2)
-            if b1.button("Reset", width="stretch"):
-                for k in ("org", "goal", "school", "group"):
-                    st.session_state[k] = ""
-                st.rerun()
-            if b2.button("Refresh data", width="stretch", help="Read the Google Sheet again now"):
-                fetch_raw.clear()
-                st.rerun()
-        parts = []
-        if st.session_state.org:
-            parts.append(D.org_label(st.session_state.org))
-        if st.session_state.goal:
-            parts.append(st.session_state.goal)
-        if st.session_state.school:
-            parts.append(st.session_state.school)
-        if st.session_state.group:
-            parts.append("schools with " + GROUP_LABELS[st.session_state.group].lower())
-        tail = f"Numbers come from the shared Google Sheet, last read {loaded_at}; they refresh every {TTL_SECONDS // 60} minutes or when you click Refresh data now."
-        st.caption(("Filtered to: " + "; ".join(parts) + ". " if parts else "") + tail)
+@st.dialog("School", width="large")
+def school_card(L: D.Landscape, school: str):
+    cov = next((s for s in L.coverage if s["school"] == school), None)
+    if not cov:
+        body("No record for this school.")
+        return
+    title(school)
+    bits = []
+    if cov["orgs"] > 0:
+        bits.append(f"{plural(cov['orgs'], 'organization')} · {plural(cov['programs'], 'program')}")
+    if cov["school_enrollment"] is not None:
+        bits.append(f"{fmt(cov['school_enrollment'])} students (city school list)")
+    if cov["grade_org"]:
+        bits.append(f"grades {cov['grade_org']}")
+    if cov["setting"]:
+        bits.append(cov["setting"])
+    label(" · ".join(bits))
+    if cov["orgs"] == 0:
+        st.markdown(f'<p class="sdp-watch"><b>None listed.</b> No partner program listed this school for 2026-27. '
+                    f'{L.overview["programs_no_school"]} programs did not list any schools, so one of them may still be here.</p>',
+                    unsafe_allow_html=True)
+        return
+    so = next((s for s in L.school_orgs if s["school"] == school), None)
+    if so:
+        have = [GRADE_NAMES[g] for g in D.GRADES if so[g]]
+        missing = [GRADE_NAMES[g] for g in D.GRADES if not so[g]]
+        line = "Grades where a partner reported students: " + (", ".join(have) if have else "none")
+        if have and missing:
+            line += ". None reported for " + ", ".join(missing)
+        body(line + ".")
+    sg = L.school_goals.get(school, {"covered": [], "not_covered": []})
+    body("Goal areas a partner here selected: " + ("; ".join(sg["covered"]) or "none") + ".")
+    body("Goal areas no partner here selected: " + ("; ".join(sg["not_covered"]) or "none") + ".")
+    rows = [r for r in L.enrollment if r["school"] == school]
+    table = []
+    for o in sorted({r["organization"] for r in rows}):
+        for r in rows:
+            if r["organization"] != o:
+                continue
+            table.append({"Organization": D.org_label(o), "Program": r["program"],
+                          "9th": fmt(r["g9"]), "10th": fmt(r["g10"]), "11th": fmt(r["g11"]), "12th": fmt(r["g12"]),
+                          "Total": "Missing" if not r["reported"] else fmt(r["total"]) + (" *" if r["round"] else "")})
+    df = pd.DataFrame(table)
+    st.dataframe(watch_style(df, "Total", {"Missing"}), hide_index=True, width="stretch",
+                 column_config={c: st.column_config.Column(c, width="small") for c in ("9th", "10th", "11th", "12th", "Total")})
+    label("A blank cell was empty in the submission, or the form had no box for that grade. An asterisk marks counts that are all "
+          "multiples of 5, which usually means a planned group size rather than actual students.")
 
 
 # ---------------------------------------------------------------- map
 
 def nudge_apart(pts: list[dict]):
-    """Spread circles that would overlap at the initial zoom, so each one can be hovered and clicked.
+    """Spread circles that would overlap at the initial zoom, so each can be hovered and clicked.
 
-    Schools in the same building (a high school and its Educational Options program) share a point, and the
-    Kensington schools sit a few hundred meters apart. Positions are relaxed in pixel space at MAP_ZOOM, with
-    bigger circles moving less, and a hairline from each moved circle points back to its true location.
+    A high school and its Educational Options program share a point, and the Kensington schools sit a few
+    hundred meters apart. Positions relax in pixel space at MAP_ZOOM, bigger circles moving less, and a
+    hairline from each moved circle points back to its true location.
     """
-    scale = 512 / (2 * math.pi) * (2 ** MAP_ZOOM)  # 512-pixel tiles, as the map library uses
+    scale = 512 / (2 * math.pi) * (2 ** MAP_ZOOM)
 
     def to_px(lat, lon):
-        x = scale * (math.radians(lon) + math.pi)
-        y = scale * (math.pi - math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)))
-        return x, y
+        return scale * (math.radians(lon) + math.pi), scale * (math.pi - math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)))
 
     def to_geo(x, y):
-        lon = math.degrees(x / scale - math.pi)
-        lat = math.degrees(2 * math.atan(math.exp(math.pi - y / scale)) - math.pi / 2)
-        return lat, lon
+        return math.degrees(2 * math.atan(math.exp(math.pi - y / scale)) - math.pi / 2), math.degrees(x / scale - math.pi)
 
     for p in pts:
         p["_x"], p["_y"] = to_px(p["lat"], p["lon"])
@@ -193,7 +245,7 @@ def nudge_apart(pts: list[dict]):
                 if d < 1e-6:
                     dx, dy, d = 1.0, 0.4, math.hypot(1.0, 0.4)
                 push = (want - d) / d
-                wa = b["size"] / (a["size"] + b["size"])  # the smaller circle moves more
+                wa = b["size"] / (a["size"] + b["size"])
                 a["_x"] -= dx * push * wa
                 a["_y"] -= dy * push * wa
                 b["_x"] += dx * push * (1 - wa)
@@ -207,384 +259,291 @@ def nudge_apart(pts: list[dict]):
         p["lat"], p["lon"] = to_geo(p["_x"], p["_y"])
 
 
-def build_map(L: D.Landscape) -> go.Figure:
-    goal, org, group, school = st.session_state.goal, st.session_state.org, st.session_state.group, st.session_state.school
+def build_map(L: D.Landscape, highlight_org: str = "", height: int = 560) -> go.Figure:
+    """Every district high school. Navy = has a partner, sized by organizations; amber = none listed.
+
+    With highlight_org, that organization's schools are accent and every other school recedes to grey.
+    """
     by_school = rows_by_school(L)
     pts = []
     for s in L.coverage:
         if s["lat"] is None or s["virtual"]:
             continue
         rows = by_school.get(s["school"], [])
-        n = len(orgs_at(rows, goal, org)) if (goal or org) else s["orgs"]
-        match = school_matches(s, rows, goal, org, group, n)
-        hollow = s["orgs"] == 0
-        if hollow:
-            hover = f"<b>{s['school']}</b><br>No partner listed · {fmt(s['school_enrollment'])} students (city school list) · grades {s['grade_org'] or ''}" + (f"<br>{s['setting']}" if s['setting'] else "")
+        none = s["orgs"] == 0
+        mine = bool(highlight_org) and any(r["organization"] == highlight_org for r in rows)
+        orgs = sorted({D.org_label(r["organization"]) for r in rows})
+        if none:
+            hover = (f"<b>{s['school']}</b><br>None listed · {fmt(s['school_enrollment'])} students · grades {s['grade_org'] or ''}"
+                     + (f"<br>{s['setting']}" if s["setting"] else ""))
         else:
-            shown_orgs = sorted({D.org_label(r['organization']) for r in rows if not goal or goal in r['goals']})
-            count = f"{n} of {s['orgs']}" if (goal or org) else str(s["orgs"])
-            matching = " match your filters" if (goal or org) else ""
-            hover = f"<b>{s['school']}</b><br>{count} organization{'s' if s['orgs'] != 1 else ''}{matching} · {plural(s['programs'], 'program')}" \
-                    + (f" · {goal}" if goal else "") + "<br>" + "; ".join(shown_orgs)
-        pts.append({
-            "school": s["school"], "short": s["short"], "lat": s["lat"], "lon": s["lon"],
-            "size": SIZE_PX[1] if hollow else SIZE_PX[max(1, min(4, n or 1))],
-            "color": "#ffffff" if hollow else (ACCENT if match else MUTED),
-            "opacity": 1.0 if hollow else (0.85 if match else 0.45),
-            "line_color": "#0b0b0b" if school == s["school"] else (HOLLOW_STROKE if hollow else "#ffffff"),
-            "line_width": 3 if school == s["school"] else 1.5,
-            "hover": hover, "label": s["short"] if (s["orgs"] >= 3 and not school) or school == s["school"] else "",
-        })
+            hover = f"<b>{s['school']}</b><br>{plural(s['orgs'], 'organization')} · {plural(s['programs'], 'program')}<br>" + "; ".join(orgs)
+        if none:
+            color, line_color, opacity = WATCH, INK, 1.0
+        elif highlight_org:
+            color, line_color, opacity = (ACCENT, SURFACE, 0.95) if mine else (CHART_CONTEXT, SURFACE, 0.6)
+        else:
+            color, line_color, opacity = CHART_1, SURFACE, 0.85
+        pts.append({"school": s["school"], "short": s["short"], "lat": s["lat"], "lon": s["lon"],
+                    "size": SIZE_PX[1] if none else SIZE_PX[max(1, min(4, s["orgs"]))],
+                    "color": color, "opacity": opacity, "line_color": line_color, "hover": hover,
+                    "label": s["short"] if (highlight_org and mine) or (not highlight_org and s["orgs"] >= 3) else ""})
     nudge_apart(pts)
     df = pd.DataFrame(pts)
     ring = L.boundary["geometry"]["coordinates"][0]
     fig = go.Figure()
     fig.add_trace(go.Scattermap(lon=[p[0] for p in ring], lat=[p[1] for p in ring], mode="lines",
-                                line=dict(color=HOLLOW_STROKE, width=1), hoverinfo="skip", showlegend=False))
-    for p in pts:  # hairlines from a nudged circle back to the real building
+                                line=dict(color=INK_MUTED, width=1), hoverinfo="skip", showlegend=False))
+    for p in pts:
         if "lat0" in p:
             fig.add_trace(go.Scattermap(lon=[p["lon0"], p["lon"]], lat=[p["lat0"], p["lat"]], mode="lines",
-                                        line=dict(color=HOLLOW_STROKE, width=1), hoverinfo="skip", showlegend=False))
-    # Outline ring under the fill, so hollow and selected rings read in every theme.
+                                        line=dict(color=INK_MUTED, width=1), hoverinfo="skip", showlegend=False))
     fig.add_trace(go.Scattermap(lon=df["lon"], lat=df["lat"], mode="markers",
                                 marker=dict(size=df["size"] + 3, color=df["line_color"], opacity=1, sizemode="diameter"),
                                 hoverinfo="skip", showlegend=False))
     fig.add_trace(go.Scattermap(
         lon=df["lon"], lat=df["lat"], mode="markers+text", text=df["label"], textposition="middle right",
-        textfont=dict(size=11, color="#52514e"),
+        textfont=dict(size=11, color=INK_MUTED, family=FONT),
         marker=dict(size=df["size"], color=df["color"], opacity=df["opacity"], sizemode="diameter"),
         customdata=df["school"], hovertext=df["hover"], hoverinfo="text", showlegend=False, name="schools",
     ))
     fig.update_layout(map=dict(style="carto-positron", center=dict(lat=40.02, lon=-75.13), zoom=MAP_ZOOM),
-                      margin=dict(l=0, r=0, t=0, b=0), height=640, hoverlabel=dict(bgcolor="white", font_size=12))
+                      margin=dict(l=0, r=0, t=0, b=0), height=height,
+                      hoverlabel=dict(bgcolor=SURFACE, font=dict(family=FONT, color=INK, size=12), bordercolor=LINE))
     return fig
 
 
-# ---------------------------------------------------------------- overlap section
-
-def render_overlap(L: D.Landscape):
-    st.header("Where partners overlap, and where no partner is listed")
-    st.markdown("Each circle is a district high school, and bigger circles have more partner organizations. Click a school on the map "
-                "or in the bar chart, or choose one in the School filter, to see who is there.")
-    pick_school(selected_point(st.plotly_chart(build_map(L), width="stretch", on_select="rerun", selection_mode="points", key="map")))
-    st.caption("Circle size shows 1, 2, 3, or 4 or more organizations. Blue circles have at least one partner. White circles have no "
-               "partner listed in this year's submissions. Gray circles do not match the current filters. Schools that share a building, "
-               "such as a high school and its Educational Options program, are drawn a short distance apart with a line back to the "
-               "building. Philadelphia Virtual Academy has no building, so it is not on the map.")
-    render_school_detail(L)
-    left, right = st.columns(2)
-    with left:
-        render_org_ranking(L)
-    with right:
-        render_none_list(L)
-    render_sharing(L)
+def hbar(items: list[dict], value: str, name: str, color_fn, text_fn, hover_fn, customdata=None, xmax=None, height=None) -> go.Figure:
+    """A sorted horizontal bar chart in the house style: one series, direct labels, no plot frame."""
+    fig = go.Figure(go.Bar(
+        x=[r[value] for r in items], y=[r[name] for r in items], orientation="h",
+        marker=dict(color=[color_fn(r) for r in items]),
+        text=[text_fn(r) for r in items], textposition="outside", cliponaxis=False,
+        customdata=customdata or [r[name] for r in items],
+        hovertext=[hover_fn(r) for r in items], hoverinfo="text",
+    ))
+    chart_layout(fig, height=height or max(200, 26 * len(items) + 30), margin=dict(l=0, r=180, t=0, b=0),
+                 xaxis=dict(range=[0, xmax or max(r[value] for r in items) * 1.15], showgrid=True, gridcolor=LINE, zeroline=False, showticklabels=False),
+                 yaxis=dict(autorange="reversed", tickfont=dict(size=13, color=INK)))
+    return fig
 
 
-def effective_school(L: D.Landscape) -> tuple[str, bool]:
-    if st.session_state.school:
-        return st.session_state.school, False
-    return (L.school_orgs[0]["school"] if L.school_orgs else ""), True
+# ---------------------------------------------------------------- screens
+
+def screen_operating(L: D.Landscape, at: str):
+    o = L.overview
+    title(f"{o['programs']} programs from {o['organizations']} organizations listed {o['schools_partnered']} of the "
+          f"{o['district_schools']} district high schools")
+    liveness(L, at)
+    event = st.plotly_chart(build_map(L), width="stretch", on_select="rerun", selection_mode="points", key="map-operating",
+                            config={"displayModeBar": False})
+    open_school_if_clicked(L, event, "operating")
+    top = [s for s in L.coverage if s["orgs"] > 0][:3]
+    body("Navy circles are schools with at least one partner, sized by how many organizations listed them; amber circles are the "
+         f"{o['schools_none']} district high schools with no partner listed. Most organizations overlap at "
+         + ", ".join(f"{s['short']} ({s['orgs']})" for s in top[:-1]) + f" and {top[-1]['short']} ({top[-1]['orgs']})"
+         + ". Click any circle to see who is there.")
+    reflect("Does this match where you thought the cohort was working? Which part of the city surprises you?")
 
 
-def render_school_detail(L: D.Landscape):
-    school, is_default = effective_school(L)
-    cov = next((s for s in L.coverage if s["school"] == school), None)
-    with st.container(border=True):
-        st.subheader(school or "Programs at a school")
-        if is_default:
-            st.caption("Showing the school with the most partner organizations. Choose another on the map, in the bar chart, or in the School filter.")
-        if not cov:
-            st.write("No record for this school.")
-            return
-        bits = []
-        if cov["orgs"] > 0:
-            bits.append(f"{plural(cov['orgs'], 'organization')} · {plural(cov['programs'], 'program')}")
-        if cov["school_enrollment"] is not None:
-            bits.append(f"{fmt(cov['school_enrollment'])} students (city school list)")
-        if cov["grade_org"]:
-            bits.append(f"grades {cov['grade_org']}")
-        st.caption(" · ".join(bits))
-        if cov["orgs"] == 0:
-            st.info(f"No partner program listed this school for 2026-27. {L.overview['programs_no_school']} programs did not list any schools, so one of them may still be here.")
-            return
-        facts, table_col = st.columns([1, 2])
-        with facts:
-            so = next((s for s in L.school_orgs if s["school"] == school), None)
-            if so:
-                have = [GRADE_NAMES[g] for g in D.GRADES if so[g]]
-                missing = [GRADE_NAMES[g] for g in D.GRADES if not so[g]]
-                line = "Grades where a partner reported students: " + (", ".join(have) if have else "none")
-                if have and missing:
-                    line += ". None reported for " + ", ".join(missing)
-                st.markdown(line + ".")
-            sg = L.school_goals.get(school, {"covered": [], "not_covered": []})
-            st.markdown("Goal areas a partner here selected: " + ("; ".join(sg["covered"]) or "none") + ".")
-            st.markdown("Goal areas no partner here selected: " + ("; ".join(sg["not_covered"]) or "none") + ".")
-        with table_col:
-            goal_key = next((k for k, lab in D.GOALS if lab == st.session_state.goal), None)
-            targets = {D._pkey(p) for p in L.programs if not goal_key or p.get(goal_key) is True}
-            rows = [r for r in L.enrollment if r["school"] == school]
-            org_order = sorted({r["organization"] for r in rows}, key=lambda o: (o != st.session_state.org, o))
-            table = []
-            for o in org_order:
-                for r in rows:
-                    if r["organization"] != o:
-                        continue
-                    tot = "No numbers given" if not r["reported"] else fmt(r["total"]) + (" *" if r["round"] else "")
-                    table.append({"Organization": D.org_label(o), "Program": r["program"],
-                                  "9th": fmt(r["g9"]), "10th": fmt(r["g10"]), "11th": fmt(r["g11"]), "12th": fmt(r["g12"]), "Total": tot,
-                                  "Selected this goal area": "Yes" if (goal_key and D._key(r) in targets) else ("No" if goal_key else "")})
-            df = pd.DataFrame(table)
-            if not goal_key:
-                df = df.drop(columns=["Selected this goal area"])
-            narrow = {c: st.column_config.Column(c, width="small") for c in ("9th", "10th", "11th", "12th", "Total")}
-            st.dataframe(df, hide_index=True, width="stretch", column_config=narrow)
-            st.caption("A blank cell means the program left it empty, or its form had no box for that grade. An asterisk marks a program whose "
-                       "counts are all multiples of 5 (10, 25, 50 and so on), which usually means a planned group size rather than a count "
-                       "of actual students.")
+def screen_sharing(L: D.Landscape, at: str):
+    o = L.overview
+    title(f"{o['schools_3plus']} schools host three or more organizations, and {o['schools_multi']} host two or more")
+    liveness(L, at)
+    left, right = st.columns([1.1, 1])
+    with left, st.container(border=True):
+        heading("Schools with two or more organizations, most first")
+        items = [s for s in L.coverage if s["orgs"] >= 2]
+        fig = hbar(items, "orgs", "short",
+                   color_fn=lambda r: CHART_1,
+                   text_fn=lambda r: f"{plural(r['orgs'], 'organization')} · {plural(r['programs'], 'program')}",
+                   hover_fn=lambda r: f"<b>{r['school']}</b><br>{r['org_list']}",
+                   customdata=[r["school"] for r in items], xmax=5.2)
+        event = st.plotly_chart(fig, width="stretch", on_select="rerun", selection_mode="points", key="bars-sharing",
+                                config={"displayModeBar": False})
+        open_school_if_clicked(L, event, "sharing")
+        label("Click a bar to see who is at that school. Organizations that listed a school without enrollment numbers still count.")
+    with right, st.container(border=True):
+        heading("Organizations that share the most schools")
+        pairs = L.org_pairs[:8]
+        df = pd.DataFrame([{"Organizations": f"{D.org_label(p['org_a'])} + {D.org_label(p['org_b'])}",
+                            "Shared schools": p["schools"], "Both gave numbers": p["with_numbers_both"]} for p in pairs])
+        st.dataframe(df, hide_index=True, width="stretch",
+                     column_config={"Shared schools": st.column_config.Column("Shared schools", width="small"),
+                                    "Both gave numbers": st.column_config.Column("Both gave numbers", width="small")})
+        with st.expander("Which schools each pair shares"):
+            for p in pairs:
+                st.markdown(f"**{D.org_label(p['org_a'])} + {D.org_label(p['org_b'])}**: " + "; ".join(p["school_list"]))
+    reflect("Where two or more of you are in the same building: are you reaching the same students, the same grades, the same "
+            "goal areas? Who should talk before the next submission?")
 
 
-def render_org_ranking(L: D.Landscape):
-    goal, org, group, school = st.session_state.goal, st.session_state.org, st.session_state.group, st.session_state.school
-    by_school = rows_by_school(L)
-    items = []
-    for s in L.coverage:
-        if s["orgs"] == 0:
-            continue
-        rows = by_school.get(s["school"], [])
-        n = len(orgs_at(rows, goal, org)) if (goal or org) else s["orgs"]
-        if (goal or org) and n == 0:
-            continue
-        items.append({**s, "n": n, "match": school_matches(s, rows, goal, org, group, n)})
-    items.sort(key=lambda s: (-s["n"], -s["orgs"], s["short"]))
-    with st.container(border=True):
-        st.subheader("Partner organizations at each school")
-        st.caption("Each bar counts the organizations at a school; the label beside it also gives the number of programs. An organization "
-                   "that listed the school but gave no enrollment numbers still counts.")
-        if not items:
-            st.write("No school matches these filters.")
-            return
-        limit = 15
-        shown = items if st.session_state.show_all or len(items) <= limit else items[:limit]
-        fig = go.Figure(go.Bar(
-            x=[s["n"] for s in shown], y=[s["short"] for s in shown], orientation="h",
-            marker=dict(color=[ACCENT if s["match"] else MUTED for s in shown],
-                        line=dict(color=["#0b0b0b" if s["school"] == school else "rgba(0,0,0,0)" for s in shown], width=2)),
-            text=[(f"{s['n']} of {s['orgs']} match" if (goal or org) else plural(s["orgs"], "organization")) + f" · {plural(s['programs'], 'program')}" for s in shown],
-            textposition="outside", cliponaxis=False,
-            customdata=[s["school"] for s in shown],
-            hovertext=[f"<b>{s['school']}</b><br>{s['orgs']} organizations ({s['orgs_with_numbers']} gave enrollment numbers) · {plural(s['programs'], 'program')}<br>{s['org_list']}" for s in shown],
-            hoverinfo="text",
-        ))
-        chart_layout(fig, height=max(220, 26 * len(shown) + 40), margin=dict(l=0, r=180, t=0, b=0),
-                     xaxis=dict(range=[0, 4.6], tickvals=[0, 1, 2, 3, 4], showgrid=True, gridcolor=GRID, zeroline=False),
-                     yaxis=dict(autorange="reversed", tickfont=dict(size=12)))
-        pick_school(selected_point(st.plotly_chart(fig, width="stretch", on_select="rerun", selection_mode="points", key="ranking")))
-        if len(items) > limit:
-            st.toggle(f"Show all {len(items)} schools", key="show_all")
-
-
-def render_none_list(L: D.Landscape):
+def screen_gaps(L: D.Landscape, at: str):
+    o = L.overview
+    title(f"{o['schools_none']} district high schools have no partner listed, about {fmt(o['students_none'])} students")
+    liveness(L, at)
+    st.markdown('<p class="sdp-note">Proposed threshold: a school counts as a gap when no partner program listed it this year. '
+                'Schools with one organization are shown below for discussion, not flagged.</p>', unsafe_allow_html=True)
+    left, right = st.columns([1.15, 1])
     none = [s for s in L.coverage if s["orgs"] == 0]
     none.sort(key=lambda s: (D.SETTING_ORDER.index(s["setting"]) if s["setting"] in D.SETTING_ORDER else 9, -(s["school_enrollment"] or 0)))
-    with st.container(border=True):
-        st.subheader("District high schools with no partner listed")
-        st.caption("Grouped by school type, then by enrollment from the city school list, largest first. Neighborhood high schools "
-                   "are the clearest openings. CTE is career and technical education; EOP is the district's Educational Options Program.")
-        df = pd.DataFrame([{"School type": s["setting"] or "Not categorized", "School": s["school"],
+    with left, st.container(border=True):
+        heading("No partner listed, grouped by school type, largest first")
+        df = pd.DataFrame([{"Status": "None listed", "School type": s["setting"] or "Not categorized", "School": s["school"],
                             "Grades": s["grade_org"] or "", "Students": s["school_enrollment"]} for s in none])
-        st.dataframe(df, hide_index=True, width="stretch", height=min(620, 36 * len(df) + 40),
+        st.dataframe(watch_style(df, "Status", {"None listed"}), hide_index=True, width="stretch", height=36 * len(df) + 40,
                      column_config={"Students": st.column_config.ProgressColumn("Students", format="%d", min_value=0,
                                                                                   max_value=int(df["Students"].max() or 1)),
-                                    "Grades": st.column_config.Column("Grades", width="small"),
-                                    "School type": st.column_config.Column("School type", width="medium")})
-        st.caption(f"\"No partner listed\" means no program in this year's submissions named the school. {L.overview['programs_no_school']} "
-                   "programs did not list any schools, so some of these schools may have a partner after all. If one of them is yours, add it "
-                   "to your submission. Charter high schools are not included.")
+                                    "Status": st.column_config.Column("Status", width="small"),
+                                    "Grades": st.column_config.Column("Grades", width="small")})
+        label(f"Students are from the city school list. {o['programs_no_school']} programs listed no schools, so some of these may "
+              "have a partner after all. Charter high schools are not included. CTE is career and technical education; EOP is the "
+              "district's Educational Options Program.")
+    with right, st.container(border=True):
+        heading(f"One organization listed, {o['schools_one']} schools")
+        one = [s for s in L.coverage if s["orgs"] == 1]
+        one.sort(key=lambda s: -(s["school_enrollment"] or 0))
+        df1 = pd.DataFrame([{"School": s["school"], "The one organization": D.org_label(s["org_names"][0]) if s["org_names"] else "",
+                             "Students": s["school_enrollment"]} for s in one])
+        st.dataframe(df1, hide_index=True, width="stretch", height=min(36 * len(df1) + 40, 36 * len(none) + 40),
+                     column_config={"Students": st.column_config.NumberColumn("Students", format="%d", width="small")})
+        label("Plain text on purpose: one organization at a school is not a problem by itself. It is where a second partner would add the most.")
+    reflect("Which of the neighborhood high schools at the top could one of you reach next year? Is there a reason none of us are there?")
 
 
-def render_sharing(L: D.Landscape):
+def screen_organization(L: D.Landscape, at: str):
+    orgs = L.organizations
+    if "org" not in st.session_state or st.session_state.org not in orgs:
+        st.session_state.org = orgs[0]
+    org = st.selectbox("Your organization", orgs, format_func=D.org_label, key="org")
+    name = D.org_label(org)
+    mine = [r for r in L.org_shared if r["organization"] == org]
+    shared = [r for r in mine if r["others"] > 0]
+    if not mine:
+        title(f"{name} listed no schools this year")
+        liveness(L, at)
+        st.markdown(f'<p class="sdp-watch"><b>No schools listed.</b> {name} cannot appear on the map or in any school\'s count until its '
+                    f'submission names the schools it works in.</p>', unsafe_allow_html=True)
+    else:
+        title(f"{name} listed {plural(len(mine), 'school')}; {len(shared)} of them have other organizations")
+        liveness(L, at)
+    left, right = st.columns([1, 1.1])
+    with left, st.container(border=True):
+        heading("Where you work, against the cohort")
+        event = st.plotly_chart(build_map(L, highlight_org=org, height=420), width="stretch", on_select="rerun",
+                                selection_mode="points", key="map-org", config={"displayModeBar": False})
+        open_school_if_clicked(L, event, "org")
+        label("Your schools in blue; the rest of the cohort in grey; amber where no partner is listed.")
+    with right, st.container(border=True):
+        heading("Your schools and who else is there")
+        if mine:
+            df = pd.DataFrame([{"School": r["school"],
+                                "Other organizations there": "; ".join(D.org_label(x) for x in r["others_list"]) or "Only you",
+                                "Your enrollment": "Missing" if r["own_students"] is None else fmt(r["own_students"])} for r in mine])
+            st.dataframe(watch_style(df, "Your enrollment", {"Missing"}), hide_index=True, width="stretch", height=min(420, 36 * len(df) + 40),
+                         column_config={"School": st.column_config.Column("School", width="medium"),
+                                        "Other organizations there": st.column_config.Column("Other organizations there", width="large"),
+                                        "Your enrollment": st.column_config.Column("Your enrollment", width="small")})
+        else:
+            body("Nothing to show until schools are listed.")
+    left, right = st.columns([1, 1.1])
+    with left, st.container(border=True):
+        heading("Organizations you share the most schools with")
+        pairs = [p for p in L.org_pairs if org in (p["org_a"], p["org_b"])][:6]
+        if pairs:
+            items = [{"other": D.org_label(p["org_b"] if p["org_a"] == org else p["org_a"]), "schools": p["schools"],
+                      "list": "; ".join(p["school_list"])} for p in pairs]
+            fig = hbar(items, "schools", "other", color_fn=lambda r: CHART_1,
+                       text_fn=lambda r: plural(r["schools"], "shared school"),
+                       hover_fn=lambda r: f"<b>{r['other']}</b><br>{r['list']}", height=max(160, 30 * len(items) + 30))
+            st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+        else:
+            body("No other organization listed any of your schools.")
+    with right, st.container(border=True):
+        heading("Your goal areas, against the cohort")
+        my_goals = set()
+        for p in L.programs:
+            if p["Organization"] == org:
+                my_goals.update(lab for key, lab in D.GOALS if p.get(key) is True)
+        items = [{"goal": g["goal"], "programs": g["programs"], "mine": g["goal"] in my_goals} for g in L.goal_coverage]
+        fig = hbar(items, "programs", "goal",
+                   color_fn=lambda r: ACCENT if r["mine"] else CHART_CONTEXT,
+                   text_fn=lambda r: f"{plural(r['programs'], 'program')}" + (" · yours" if r["mine"] else ""),
+                   hover_fn=lambda r: f"<b>{r['goal']}</b><br>{plural(r['programs'], 'program')} in the cohort",
+                   xmax=max(1, L.overview["programs"]) * 1.2, height=240)
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+        label("Blue bars are goal areas one of your programs selected; grey bars are the rest of the cohort.")
     with st.container(border=True):
-        st.subheader("Who shares schools")
-        pairs_tab, mine_tab = st.tabs(["Organizations that share schools", "Your organization's schools"])
-        with pairs_tab:
-            st.caption("The ten pairs of organizations that share the most schools. Open a pair to see which schools.")
-            df = pd.DataFrame([{"Organizations": f"{D.org_label(p['org_a'])} + {D.org_label(p['org_b'])}", "Shared schools": p["schools"],
-                                "Shared schools where both gave numbers": p["with_numbers_both"]} for p in L.org_pairs[:10]])
-            st.dataframe(df, hide_index=True, width="stretch",
-                         column_config={"Shared schools": st.column_config.Column("Shared schools", width="small"),
-                                        "Shared schools where both gave numbers": st.column_config.Column("Shared schools where both gave numbers", width="medium")})
-            with st.expander("Which schools each pair shares"):
-                for p in L.org_pairs[:10]:
-                    st.markdown(f"**{D.org_label(p['org_a'])} + {D.org_label(p['org_b'])}**: " + "; ".join(p["school_list"]))
-        with mine_tab:
-            orgs = L.organizations
-            default = orgs.index(st.session_state.org) if st.session_state.org in orgs else 0
-            org = st.selectbox("Organization", orgs, index=default, format_func=D.org_label, key="share_org")
-            st.caption(f"Each school {D.org_label(org)} listed, with the other organizations there. Schools where it is the only organization listed come last.")
-            rows = [r for r in L.org_shared if r["organization"] == org]
-            if not rows:
-                st.write("This organization listed no schools.")
-            else:
-                df = pd.DataFrame([{"School": r["school"], "Other organizations there": "; ".join(D.org_label(o) for o in r["others_list"]) or "Only this one",
-                                    "Its enrollment": r["own_students"] if r["own_students"] is not None else "No numbers given"} for r in rows])
-                st.dataframe(df, hide_index=True, width="stretch", height=min(480, 36 * len(df) + 40),
-                             column_config={"Its enrollment": st.column_config.Column("Its enrollment", width="small")})
+        heading("Your submission status")
+        gaps = [r for r in L.data_gaps if r["organization"] == org]
+        mine_programs = [p for p in L.programs if p["Organization"] == org]
+        if not gaps:
+            body(f"All {plural(len(mine_programs), 'program')} listed schools and enrollment numbers. Nothing to add.")
+        else:
+            df = pd.DataFrame([{"Status": "Missing", "Program": r["program"], "Schools listed": r["schools"],
+                                "Schools with numbers": r["schools_reported"], "What is missing": r["note"]} for r in gaps])
+            st.dataframe(watch_style(df, "Status", {"Missing"}), hide_index=True, width="stretch",
+                         column_config={"Status": st.column_config.Column("Status", width="small"),
+                                        "Schools listed": st.column_config.Column("Schools listed", width="small"),
+                                        "Schools with numbers": st.column_config.Column("Schools with numbers", width="small")})
+            label("Add the missing schools or numbers to your submission and this page will pick them up on its next refresh.")
+    reflect("Who is at your schools that you have not spoken with? Is there a school on the gaps screen that fits your model?")
 
 
-# ---------------------------------------------------------------- goal areas
-
-def goal_grid(L: D.Landscape) -> go.Figure:
-    goal, org = st.session_state.goal, st.session_state.org
-    rows = sorted(L.programs, key=lambda p: (p["Organization"], p["Program"]))
-    counts = {g["goal"]: g["programs"] for g in L.goal_coverage}
-    x = [f"{SHORT_GOAL[lab]}<br><span style='color:#898781'>{counts.get(lab, 0)} programs</span>" for _, lab in D.GOALS]
-    y = [f"{p['Program']} · {D.org_label(p['Organization'])}" for p in rows]
-    z, hover = [], []
-    for p in rows:
-        zr, hr = [], []
-        row_dim = bool(org and p["Organization"] != org)
-        for key, lab in D.GOALS:
-            on = p.get(key) is True
-            dim = row_dim or bool(goal and goal != lab)
-            zr.append((0.45 if dim else 1.0) if on else 0.0)
-            other = p.get("Other (write-in)") or ""
-            hr.append(f"<b>{p['Program']}</b><br>{D.org_label(p['Organization'])}<br>{lab}: {'selected' if on else 'not selected'}"
-                      + (f"<br>Other: {other}" if other else ""))
-        z.append(zr)
-        hover.append(hr)
-    fig = go.Figure(go.Heatmap(z=z, x=x, y=y, zmin=0, zmax=1, showscale=False, xgap=4, ygap=4,
-                               colorscale=[[0, "#f4f3ef"], [0.45, MUTED], [1, ACCENT]],
-                               hovertext=hover, hoverinfo="text"))
-    chart_layout(fig, height=26 * len(rows) + 80, margin=dict(l=0, r=0, t=70, b=0),
-                 xaxis=dict(side="top", tickfont=dict(size=11), fixedrange=True),
-                 yaxis=dict(autorange="reversed", tickfont=dict(size=11), fixedrange=True))
-    return fig
-
-
-def render_goals(L: D.Landscape):
-    st.header("Which goal areas programs selected")
-    st.markdown("On its form, each program selected the district College and Career Readiness (CCR) goal areas it works on. A goal area with "
-                "many programs is where coordination matters most; one with few may be a gap, or something partners do not do. CTE is career "
-                "and technical education; FAFSA is the Free Application for Federal Student Aid.")
-    goal = st.session_state.goal
-    total = max(1, L.overview["programs"])
+def screen_about(L: D.Landscape, at: str):
+    title("Where the numbers come from, and what was repaired")
+    liveness(L, at)
     with st.container(border=True):
-        st.subheader("Programs per goal area")
-        gc = L.goal_coverage
-        fig = go.Figure()
-        fig.add_trace(go.Bar(name="Listed schools", y=[g["goal"] for g in gc], x=[g["with_schools"] for g in gc], orientation="h",
-                             marker_color=[ACCENT if (not goal or goal == g["goal"]) else MUTED for g in gc],
-                             hovertext=[f"<b>{g['goal']}</b><br>{g['programs']} programs from {g['organizations']} organizations · {g['with_schools']} of them listed schools · {g['schools_reached']} different schools in total<br>{g['names']}" for g in gc], hoverinfo="text"))
-        fig.add_trace(go.Bar(name="Selected the goal, but listed no schools", y=[g["goal"] for g in gc], x=[g["programs"] - g["with_schools"] for g in gc], orientation="h",
-                             marker_color=MUTED, opacity=0.6, hoverinfo="skip",
-                             text=[f"{g['programs']} of {total} programs · {g['with_schools']} listed schools" for g in gc], textposition="outside", cliponaxis=False))
-        chart_layout(fig, barmode="stack", height=300, margin=dict(l=0, r=200, t=0, b=0), legend=dict(orientation="h", y=-0.18),
-                     xaxis=dict(range=[0, total + 1], showgrid=True, gridcolor=GRID, zeroline=False), yaxis=dict(autorange="reversed"))
-        st.plotly_chart(fig, width="stretch")
-        st.caption("The solid part of each bar is programs that also listed schools; the faded part is programs that selected the goal area but listed no schools.")
-    with st.container(border=True):
-        st.subheader("Which goal areas each program selected")
-        grid_tab, table_tab = st.tabs(["Grid", "Table"])
-        with grid_tab:
-            st.plotly_chart(goal_grid(L), width="stretch", config={"displayModeBar": False})
-            st.caption("A blue cell means the program selected that goal area; a gray cell means it did, but the program is outside the current "
-                       "filters. Hover a cell for the full goal area name and the program's write-in. Talent Search and Upward Bound each appear "
-                       "twice because two organizations run one of each.")
-        with table_tab:
-            key = next((k for k, lab in D.GOALS if lab == goal), None)
-            org = st.session_state.org
-            table = []
-            for p in sorted(L.programs, key=lambda p: (p["Organization"], p["Program"])):
-                dim = (key and p.get(key) is not True) or (org and p["Organization"] != org)
-                row = {"Organization": D.org_label(p["Organization"]), "Program": p["Program"]}
-                for k, lab in D.GOALS:
-                    row[SHORT_GOAL[lab]] = ("(✓)" if dim else "✓") if p.get(k) is True else ""
-                row["Other (in their own words)"] = p.get("Other (write-in)") or ""
-                table.append(row)
-            totals = {"Organization": "", "Program": "Total programs"}
-            for g in L.goal_coverage:
-                totals[SHORT_GOAL[g["goal"]]] = str(g["programs"])
-            totals["Other (in their own words)"] = ""
-            table.append(totals)
-            full = {SHORT_GOAL[lab]: key for key, lab in D.GOALS}
-            st.dataframe(pd.DataFrame(table), hide_index=True, width="stretch", height=min(760, 36 * len(table) + 40),
-                         column_config={s: st.column_config.Column(s, help=full[s], width="small") for s in full})
-            st.caption("✓ = selected this goal area. (✓) = selected it, but outside the current filters. Hover a column header for the full goal area name.")
-
-
-# ---------------------------------------------------------------- grades and gaps
-
-def render_grades(L: D.Landscape):
-    st.header("Which grades programs reach")
-    o = L.overview
-    st.markdown(f"Programs reported {fmt(o['seats'])} student enrollments across {o['programs_with_seats']} programs. A student in two programs "
-                "is counted twice, and programs that serve a whole school make up most of the total, so compare the mix of grades within each "
-                "bar rather than how long the bars are.")
-    goal, org = st.session_state.goal, st.session_state.org
-    data = [r for r in L.program_grades if not goal or goal in r["goals"]]
-    with st.container(border=True):
-        st.subheader("Enrollment by grade, for each program")
-        if not data:
-            st.write("No program selected this goal area.")
-            return
-        labels = [f"{r['program']} · {D.org_label(r['organization'])}" + (" *" if r["round"] else "") for r in data]
-        fig = go.Figure()
-        alphas = [0.5, 0.67, 0.84, 1.0]
-        for i, (g, name) in enumerate(zip(D.GRADES, ["9th", "10th", "11th", "12th"])):
-            fig.add_trace(go.Bar(name=f"{name} grade", y=labels, x=[r[g] for r in data], orientation="h",
-                                 marker=dict(color=[ACCENT if not org or r["organization"] == org else MUTED for r in data], opacity=alphas[i]),
-                                 hovertext=[f"<b>{r['program']}</b><br>{D.org_label(r['organization'])} · {plural(r['schools'], 'school')}" + (f" ({r['schools_reported']} gave enrollment numbers)" if r['schools_reported'] < r['schools'] else "") + f"<br>{name}: {fmt(r[g])} · total {fmt(r['total'])}" + (" · all counts are multiples of 5" if r['round'] else "") for r in data], hoverinfo="text"))
-        chart_layout(fig, barmode="stack", height=max(260, 26 * len(data) + 60), margin=dict(l=0, r=20, t=0, b=0), legend=dict(orientation="h", y=-0.12),
-                     xaxis=dict(showgrid=True, gridcolor=GRID, zeroline=False), yaxis=dict(autorange="reversed", tickfont=dict(size=11)))
-        st.plotly_chart(fig, width="stretch")
-        st.caption("An asterisk marks a program whose every count is a multiple of 5, which usually means planned group sizes rather than actual students. Programs that gave no enrollment numbers have no bar.")
-
-
-def render_complete(L: D.Landscape):
-    st.header("Programs with schools or numbers missing")
-    st.markdown("A program that listed no schools is not on the map or in any school's count. A program that listed schools but gave no "
-                "enrollment numbers shows up at those schools but adds nothing to the student totals. If your program is in this table, add "
-                "the missing schools or numbers to your submission and this page will pick them up.")
-    org = st.session_state.org
-    df = pd.DataFrame([{"Organization": D.org_label(r["organization"]), "Program": r["program"], "Schools listed": r["schools"],
-                        "Schools with enrollment numbers": r["schools_reported"], "What is missing": r["note"],
-                        "Your program": "Yes" if org and r["organization"] == org else ""}
-                       for r in L.data_gaps])
-    if not org:
-        df = df.drop(columns=["Your program"])
-    st.dataframe(df, hide_index=True, width="stretch",
-                 column_config={"Schools listed": st.column_config.Column("Schools listed", width="small"),
-                                "Schools with enrollment numbers": st.column_config.Column("Schools with enrollment numbers", width="medium")})
-
-
-def render_notes(L: D.Landscape):
-    with st.expander("Definitions and data notes"):
+        heading("Definitions")
         st.markdown("""
 - Goal areas are the seven district College and Career Readiness (CCR) goal areas each program selected on its form. "Other" is whatever the program wrote in itself.
 - Overlap counts organizations, not programs. LULAC (LNESC) runs three federal TRIO programs and Philadelphia Academies, Inc. runs five programs, so a school with six programs may have only four organizations in the building.
-- The school list is every district-run school with grades 9 to 12 in the City of Philadelphia's public list of schools, except the Re-Engagement Center and special settings such as the juvenile justice and student transition centers. Charter schools are left out because the goal areas are district accountability measures. Two entries in the city list were corrected: a duplicate Olney entry and an enrollment figure for The LINC that could not be right. The city list may be from a different year than this year's submissions.
-- Partner data comes from the SY26-27 CCR Program Data Google Sheet (tabs: Programs; Enrollment by School and Grade; Issues). School names, student counts and map locations come from the City of Philadelphia's public list of schools, matched to the sheet by each school's district ID number (ULCS code).
-- Philadelphia Academies, Inc. rows in the shared sheet are shifted one column to the left, because the comma in the organization's name was read as a column break when the submissions were combined. This page shifts them back and fills in each school's name from its district ID number (ULCS code).
-- A blank cell means nothing was entered. A zero means the program entered 0.
+- "No partner listed" means no program in this year's submissions named the school. Schools with one organization are shown for discussion and are not flagged.
+- A blank cell means nothing was entered. A zero means the program entered 0. "Missing" means a program listed a school but gave no enrollment numbers.
 """)
-        st.markdown("#### Problems found while combining the submissions")
+    with st.container(border=True):
+        heading("Sources")
+        st.markdown(f"""
+- Partner data: the SY26-27 CCR Program Data Google Sheet (tabs: Programs; Enrollment by School and Grade; Issues), read {at} and refreshed every {TTL_SECONDS // 60} minutes while this page is open.
+- The school list is every district-run school with grades 9 to 12 in the City of Philadelphia's public list of schools, except the Re-Engagement Center and special settings such as the juvenile justice and student transition centers. Charter schools are left out because the goal areas are district accountability measures. School names, student counts and map locations come from that list, matched to the sheet by each school's district ID number (ULCS code). The city list may be from a different year than this year's submissions.
+- Two entries in the city list were corrected: a duplicate Olney entry and an enrollment figure for The LINC that could not be right.
+- Philadelphia Academies, Inc. rows in the shared sheet are shifted one column to the left, because the comma in the organization's name was read as a column break when the submissions were combined. This page shifts them back and fills in each school's name from its ULCS code.
+""")
+    with st.container(border=True):
+        heading("Programs with schools or numbers missing")
+        df = pd.DataFrame([{"Status": "Missing", "Organization": D.org_label(r["organization"]), "Program": r["program"],
+                            "Schools listed": r["schools"], "Schools with numbers": r["schools_reported"], "What is missing": r["note"]}
+                           for r in L.data_gaps])
+        st.dataframe(watch_style(df, "Status", {"Missing"}), hide_index=True, width="stretch",
+                     column_config={"Status": st.column_config.Column("Status", width="small"),
+                                    "Schools listed": st.column_config.Column("Schools listed", width="small"),
+                                    "Schools with numbers": st.column_config.Column("Schools with numbers", width="small")})
+    with st.container(border=True):
+        heading("Problems found while combining the submissions")
         st.dataframe(pd.DataFrame([{"Source file": r.get("Source file", "").replace("CCR Data Collection - ", ""), "Tab": r.get("Tab", ""),
                                     "What is wrong": r.get("What's wrong", "")} for r in L.issues]), hide_index=True, width="stretch")
+    if st.button("Refresh data from the sheet"):
+        fetch_raw.clear()
+        st.rerun()
 
 
-# ---------------------------------------------------------------- main
+# ---------------------------------------------------------------- app
 
 def main():
-    init_state()
-    L, loaded_at = get_landscape()
-    render_header(L, loaded_at)
-    render_filters(L, loaded_at)
-    render_overlap(L)
-    render_goals(L)
-    render_grades(L)
-    render_complete(L)
-    render_notes(L)
+    st.markdown(CSS, unsafe_allow_html=True)
+    if LOGO.exists():
+        st.logo(str(LOGO), size="large")
+    L, at = get_landscape()
+    pages = [
+        st.Page(lambda: screen_operating(L, at), title="Where the cohort operates", default=True),
+        st.Page(lambda: screen_sharing(L, at), title="Where partners share schools", url_path="sharing"),
+        st.Page(lambda: screen_gaps(L, at), title="Where the gaps are", url_path="gaps"),
+        st.Page(lambda: screen_organization(L, at), title="Your organization", url_path="organization"),
+        st.Page(lambda: screen_about(L, at), title="About the data", url_path="about"),
+    ]
+    with st.sidebar:
+        st.markdown('<p class="sdp-label">SY26-27 CCR Partner Landscape</p>', unsafe_allow_html=True)
+    st.navigation(pages, position="sidebar").run()
 
 
 main()

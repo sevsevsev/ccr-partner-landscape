@@ -309,16 +309,28 @@ def school_card(L: D.Landscape, school: str):
         combined_total = sum(combined.values())
         hs_total = sum(v for v in ge.values() if v)
         def share(num, den):
-            return f"{num / den:.0%}" if den and num else ("" if not den else "0%")
+            if not den:
+                return ""
+            if num > den:
+                return ("over 100%", "total")
+            return f"{num / den:.0%}" if num else "0%"
+        over = [g for g in ("9", "10", "11", "12") if ge[g] and combined[g] > ge[g]]
         if len(reported) > 1:
             body_rows.append(("__row__", "total", [("All CoP programs combined", "total"), (f"{len(reported)} with numbers", "muted")]
                               + [(fmt(combined[g]), "total") for g in ("9", "10", "11", "12")] + [(fmt(combined_total), "total")]))
         body_rows.append(("__row__", "", [("School enrollment, SY2025-26", "muted"), ("District count", "muted")]
                           + [(fmt(ge[g]), "muted") for g in ("9", "10", "11", "12")] + [(fmt(hs_total), "muted")]))
         body_rows.append(("__row__", "total", [("Share of grade reached, at most", "total"), ""]
-                          + [(share(combined[g], ge[g]), "total") for g in ("9", "10", "11", "12")] + [(share(combined_total, hs_total), "total")]))
-        share_note = (" The share divides the programs&#39; reported students by the District&#39;s SY2025-26 enrollment in that grade; a student in "
-                      "two programs is counted twice, so read it as an upper bound.")
+                          + [share(combined[g], ge[g]) if isinstance(share(combined[g], ge[g]), tuple) else (share(combined[g], ge[g]), "total")
+                             for g in ("9", "10", "11", "12")]
+                          + [share(combined_total, hs_total) if isinstance(share(combined_total, hs_total), tuple) else (share(combined_total, hs_total), "total")]))
+        share_note = (" The share divides the programs&#39; reported students by the District&#39;s SY2025-26 enrollment in that grade. "
+                      "Programs count their own students, so a student in two programs is counted twice: the share can run over 100%, and "
+                      "a share under 100% can still include the same students more than once. Read it as the most the programs could be reaching, "
+                      "not a count of distinct students.")
+        if over:
+            share_note += (f" Here the programs together reported more students than the grade has in " + ", ".join(g + "th" for g in over)
+                           + " grade, so some students must be counted in more than one program, or some counts are planned sizes.")
     html_table(["Organization", "Program", ("9th", "num"), ("10th", "num"), ("11th", "num"), ("12th", "num"), ("Total", "num")], body_rows)
     label("A blank cell was empty in the submission, or the form had no box for that grade. An asterisk marks counts that are all "
           "multiples of 5, which usually means a planned group size rather than actual students." + share_note)

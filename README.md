@@ -11,7 +11,7 @@ Built for a partner meeting: each screen carries one message, in reading order, 
 
 1. Where the cohort operates: the city map, navy circles sized by organizations, amber where no CoP member is listed.
 2. Where partners share schools: schools with two or more organizations, and the organization pairs that share the most schools.
-3. Where the gaps are: schools where students report less access to college and career activities than the high school average across their whole likely range (a 95% Wilson interval), then district high schools with no CoP member listed (tinted amber), then schools with one organization.
+3. Where the gaps are: schools where students report less access to college and career activities than the high school average across their whole likely range (a 95% Wilson interval), and district high schools with no CoP member listed (tinted amber), in one table that also marks schools that did not meet the survey's response threshold; then schools with one organization.
 4. Your organization: pick a CoP member to see its schools against the cohort, who else is at each, shared partners, goal areas and submission status.
 
 Clicking a map circle or a bar opens the school card. Styling follows the SDP Strategic Partnerships dashboard design system

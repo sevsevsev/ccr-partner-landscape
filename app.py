@@ -505,7 +505,6 @@ def screen_gaps(L: D.Landscape, at: str):
     title(f"{o['schools_none']} district high schools have no CoP member listed, about {fmt(o['students_none'])} students")
     reflect("Which of these schools could one of you reach next year? Is there a reason none or fewer of us are there? What would need to change to expand to these schools?")
     none = [s for s in L.coverage if s["orgs"] == 0]
-    nbhd = [s for s in none if s["setting"] == "Neighborhood"]
     surveyed = [s for s in L.coverage if s.get("pses_tier") not in (None, "Suppressed") and s.get("pses_ci_high") is not None]
     suppressed = sum(1 for s in L.coverage if s.get("pses_tier") == "Suppressed")
     hs_avg = (sum(s["pses_pct_all"] for s in surveyed) / len(surveyed)) if surveyed else None
@@ -519,7 +518,6 @@ def screen_gaps(L: D.Landscape, at: str):
             heading("Students' reported access to college and career activities")
             body("The survey file is not available, so this view is empty.")
         else:
-            thin = [s for s in below if s["orgs"] <= 1]
             none_b = [s for s in below if s["orgs"] == 0]
             crowded = [s for s in below if s["orgs"] >= 3]
             body("Each spring, students answer the Philly School Experience Survey. One question asks whether their school has activities "
@@ -542,6 +540,11 @@ def screen_gaps(L: D.Landscape, at: str):
                     items.append(f"<li><b>{len(crowded)}</b> have three or more organizations and students still report less access: "
                                  + ", ".join(x["short"] for x in crowded) + ".</li>")
                 items.append("<li>The lowest are " + ", ".join(f"{x['short']} ({x['pses_pct_all']:.0f}%, likely range {x['pses_ci_low']:.0f} to {x['pses_ci_high']:.0f}%)" for x in below[:3]) + ".</li>")
+            none_sup = [s for s in none if s.get("pses_tier") == "Suppressed"]
+            if none_sup:
+                items.append(f"<li><b>{len(none_sup)}</b> of the {len(none)} schools with no CoP member listed did not meet the survey&#39;s "
+                             "response threshold, so students&#39; answers are not reported: " + ", ".join(x["short"] for x in none_sup)
+                             + ". Low participation can itself point to need.</li>")
             st.markdown('<ul class="sdp-findings">' + "".join(items) + "</ul>", unsafe_allow_html=True)
             ex_b = below[0] if below else None
             ex_a = min(about, key=lambda x: abs(x["pses_pct_all"] - hs_avg)) if about else None
@@ -566,36 +569,39 @@ def screen_gaps(L: D.Landscape, at: str):
                 '<div style="margin-top:6px"><span class="q">Below average</span> means the whole likely range sits under the high school '
                 f'average of {hs_avg:.0f}%, so the gap is real and not a quirk of who happened to answer. ' + example + '</div>'
                 f'<div style="margin-top:6px">The high school average is the simple average across the {len(surveyed)} district high schools '
-                f'that met the survey&#39;s response threshold; {suppressed} did not and show as Missing below.</div>'
+                f'that met the survey&#39;s response threshold; {suppressed} did not. Those with no CoP member are in the table below, marked as not meeting the threshold.</div>'
                 f'<div class="src">Philly School Experience Survey (PSES), SY25-26, enrichment analysis, College &amp; Career Readiness domain. '
                 f'The likely range is a 95% confidence interval (Wilson score) from each school&#39;s respondent count on this item. The survey&#39;s '
                 f'all-school district mean is {district_mean:.0f}%. Enrollment is from the city school list.</div>'
                 '</div>', unsafe_allow_html=True)
-            if below:
-                html_table(["School, lowest first", ("Students who say all students can learn about jobs, college, or training", "num"),
-                            ("Survey response rate", "num"), ("CCR CoP organizations at school", "num"), ("Enrollment", "num"), "School type"],
-                           [("__row__", "watch" if x["orgs"] == 0 else "",
-                             [x["school"], f"{x['pses_pct_all']:.0f}%", rate_text(x), (str(x["orgs"]), "flag" if x["orgs"] == 0 else ""),
-                              fmt(x["school_enrollment"]), (x["setting"] or "", "muted")]) for x in below])
-            else:
-                body(f"No surveyed high school sits below the average across its whole likely range. {len(surveyed)} schools were checked.")
-    left, right = st.container(), st.container()
-    def setting_rank(s):
-        for i, name in enumerate(D.SETTING_ORDER):
-            if (s["setting"] or "").startswith(name):
-                return i
-        return len(D.SETTING_ORDER)
-    none.sort(key=lambda s: (setting_rank(s), -(s["school_enrollment"] or 0)))
-    with left, st.container(border=True):
-        heading("No CoP member listed, grouped by school type, largest first")
-        flagged = {"Missing (low response)", "Not surveyed"}
-        html_table(["School type", "School", "Grades", ("Enrollment", "num"), "Students who say all students can learn about jobs, college, or training"],
-                   [[(s["setting"] or "Not categorized", "muted"), s["school"], s["grade_org"] or "", fmt(s["school_enrollment"]),
-                     (pses_cell(s), "watchcell") if pses_cell(s) in flagged else pses_cell(s)] for s in none])
-        label(f"Students are from the city school list. {o['programs_no_school']} programs listed no schools, so some of these may "
-              "have a CoP member after all. Other District partners are not counted here. Charter high schools are not included, and neither are alternative schools (EOP, accelerated, justice and intervention programs), whose models and students differ from what CoP programs offer. School type is from the District's master school list: neighborhood schools admit by catchment, citywide and special "
-              "admission schools draw from across the city, and EOP is the Educational Options Program.")
-    with right, st.container(border=True):
+            rows = {s["ulcs"]: s for s in below}
+            for s in none:
+                rows.setdefault(s["ulcs"], s)
+            def survey_cell(s):
+                if s.get("pses_tier") == "Suppressed":
+                    return ("Did not meet response threshold", "watchcell")
+                if s.get("pses_tier") is None:
+                    return ("Not surveyed", "muted")
+                word = position.get(s["school"], "about")
+                return f"{s['pses_pct_all']:.0f}% · {word} average"
+            def order(s):
+                missing = s.get("pses_tier") in (None, "Suppressed")
+                return (s["orgs"] > 0, not missing, s["pses_pct_all"] if not missing else -1)
+            merged = sorted(rows.values(), key=order)
+            heading(f"{len(merged)} schools to discuss: no CoP member listed, below the survey average, or both")
+            html_table(["School", ("Students who say all students can learn about jobs, college, or training", "num"),
+                        ("Survey response rate", "num"), ("CCR CoP organizations at school", "num"), ("Enrollment", "num"), "School type"],
+                       [("__row__", "watch" if x["orgs"] == 0 else "",
+                         [x["school"], survey_cell(x), rate_text(x), (str(x["orgs"]), "flag" if x["orgs"] == 0 else ""),
+                          fmt(x["school_enrollment"]), (x["setting"] or "", "muted")]) for x in merged])
+            label("Amber rows have no CoP member listed. Schools that did not meet the response threshold had too few students answer the survey "
+                  "for results to be reported; low participation can itself point to need. "
+                  f"Enrollment is from the city school list. {o['programs_no_school']} programs listed no schools, so some of these may "
+                  "have a CoP member after all. Other District partners are not counted here. Charter high schools are not included, and neither are "
+                  "alternative schools (EOP, accelerated, justice and intervention programs), whose models and students differ from what CoP programs offer. "
+                  "School type is from the District's master school list: neighborhood schools admit by catchment, citywide and special "
+                  "admission schools draw from across the city.")
+    with st.container(border=True):
         heading(f"One organization listed, {o['schools_one']} schools")
         one = [s for s in L.coverage if s["orgs"] == 1]
         one.sort(key=lambda s: -(s["school_enrollment"] or 0))

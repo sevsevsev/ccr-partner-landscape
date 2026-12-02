@@ -572,7 +572,7 @@ def screen_gaps(L: D.Landscape, at: str):
                 '</div>', unsafe_allow_html=True)
             if below:
                 html_table(["School, lowest first", ("Students who say all students can learn about jobs, college, or training", "num"),
-                            ("Survey response rate", "num"), ("Partner organizations listed", "num"), ("Enrollment", "num"), "School type"],
+                            ("Survey response rate", "num"), ("CCR CoP organizations at school", "num"), ("Enrollment", "num"), "School type"],
                            [("__row__", "watch" if x["orgs"] == 0 else "",
                              [x["school"], f"{x['pses_pct_all']:.0f}%", rate_text(x), (str(x["orgs"]), "flag" if x["orgs"] == 0 else ""),
                               fmt(x["school_enrollment"]), (x["setting"] or "", "muted")]) for x in below])

@@ -268,6 +268,8 @@ def school_card(L: D.Landscape, school: str):
     if cov["setting"]:
         bits.append(cov["setting"])
     label(" · ".join(bits))
+    if cov.get("note"):
+        st.markdown(f'<p class="sdp-note">{cov["note"]}</p>', unsafe_allow_html=True)
     if cov["orgs"] == 0:
         st.markdown(f'<p class="sdp-watch"><b>None listed.</b> No CCR CoP program listed this school for 2026-27. '
                     f'{L.overview["programs_no_school"]} programs did not list any schools, so one of them may still be here.</p>',
@@ -592,8 +594,11 @@ def screen_gaps(L: D.Landscape, at: str):
             html_table(["School", ("Students who say all students can learn about jobs, college, or training", "num"),
                         ("Survey response rate", "num"), ("CCR CoP organizations at school", "num"), ("Enrollment", "num"), "School type"],
                        [("__row__", "watch" if x["orgs"] == 0 else "",
-                         [x["school"], survey_cell(x), rate_text(x), (str(x["orgs"]), "flag" if x["orgs"] == 0 else ""),
+                         [x["school"] + (" *" if x.get("note") else ""), survey_cell(x), rate_text(x), (str(x["orgs"]), "flag" if x["orgs"] == 0 else ""),
                           fmt(x["school_enrollment"]), (x["setting"] or "", "muted")]) for x in merged])
+            for x in merged:
+                if x.get("note"):
+                    label(f"* {x['short']}: {x['note']}")
             label("Amber rows have no CoP member listed. Schools that did not meet the response threshold had too few students answer the survey "
                   "for results to be reported; low participation can itself point to need. "
                   f"Enrollment is from the city school list. {o['programs_no_school']} programs listed no schools, so some of these may "
@@ -606,7 +611,10 @@ def screen_gaps(L: D.Landscape, at: str):
         one = [s for s in L.coverage if s["orgs"] == 1]
         one.sort(key=lambda s: -(s["school_enrollment"] or 0))
         html_table(["School", "The one organization", ("Enrollment", "num")],
-                   [[s["school"], D.org_label(s["org_names"][0]) if s["org_names"] else "", fmt(s["school_enrollment"])] for s in one])
+                   [[s["school"] + (" *" if s.get("note") else ""), D.org_label(s["org_names"][0]) if s["org_names"] else "", fmt(s["school_enrollment"])] for s in one])
+        for s in one:
+            if s.get("note"):
+                label(f"* {s['short']}: {s['note']}")
 
 
 def screen_organization(L: D.Landscape, at: str):

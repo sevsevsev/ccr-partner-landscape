@@ -1,17 +1,18 @@
 # SY26-27 CCR Partner Landscape
 
-A Streamlit app for the School District of Philadelphia's College and Career Readiness partner programs.
-It reads the shared SY2627 CCR Program Data Google Sheet (cached for 10 minutes) and shows where partners
-overlap, which district high schools have no partner listed, and who could coordinate with whom.
+A Streamlit app for the School District of Philadelphia's College and Career Readiness Community of Practice (CCR CoP):
+the partner programs that submitted data this year, not every District partner. It reads the shared SY2627 CCR Program
+Data Google Sheet (cached for 10 minutes) and shows where CoP members overlap, which district high schools have no CoP
+member listed, and who could coordinate with whom.
 
 ## Screens
 
 Built for a partner meeting: each screen carries one message, in reading order, from the left-hand agenda.
 
-1. Where the cohort operates: the city map, navy circles sized by organizations, amber where no partner is listed.
+1. Where the cohort operates: the city map, navy circles sized by organizations, amber where no CoP member is listed.
 2. Where partners share schools: schools with two or more organizations, and the organization pairs that share the most schools.
-3. Where the gaps are: schools where students report less access to college and career activities than the high school average across their whole likely range (a 95% Wilson interval), then district high schools with no partner listed (flagged as Watch under a proposed threshold), then schools with one organization.
-4. Your organization: pick a partner to see its schools against the cohort, who else is at each, shared partners, goal areas and submission status.
+3. Where the gaps are: schools where students report less access to college and career activities than the high school average across their whole likely range (a 95% Wilson interval), then district high schools with no CoP member listed (tinted amber), then schools with one organization.
+4. Your organization: pick a CoP member to see its schools against the cohort, who else is at each, shared partners, goal areas and submission status.
 
 Clicking a map circle or a bar opens the school card. Styling follows the SDP Strategic Partnerships dashboard design system
 (Arial, sentence case, navy text, one accent blue, amber only for Watch, no green); the office lockup is in `assets/`.

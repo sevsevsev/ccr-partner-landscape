@@ -269,7 +269,7 @@ def school_card(L: D.Landscape, school: str):
         bits.append(cov["setting"])
     label(" · ".join(bits))
     if cov["orgs"] == 0:
-        st.markdown(f'<p class="sdp-watch"><b>None listed.</b> No partner program listed this school for 2026-27. '
+        st.markdown(f'<p class="sdp-watch"><b>None listed.</b> No CCR CoP program listed this school for 2026-27. '
                     f'{L.overview["programs_no_school"]} programs did not list any schools, so one of them may still be here.</p>',
                     unsafe_allow_html=True)
         body(pses_sentence(cov))
@@ -278,13 +278,13 @@ def school_card(L: D.Landscape, school: str):
     if so:
         have = [GRADE_NAMES[g] for g in D.GRADES if so[g]]
         missing = [GRADE_NAMES[g] for g in D.GRADES if not so[g]]
-        line = "Grades where a partner reported students: " + (", ".join(have) if have else "none")
+        line = "Grades where a CoP member reported students: " + (", ".join(have) if have else "none")
         if have and missing:
             line += ". None reported for " + ", ".join(missing)
         body(line + ".")
     sg = L.school_goals.get(school, {"covered": [], "not_covered": []})
-    body("Goal areas a partner here selected: " + ("; ".join(sg["covered"]) or "none") + ".")
-    body("Goal areas no partner here selected: " + ("; ".join(sg["not_covered"]) or "none") + ".")
+    body("Goal areas a CoP member here selected: " + ("; ".join(sg["covered"]) or "none") + ".")
+    body("Goal areas no CoP member here selected: " + ("; ".join(sg["not_covered"]) or "none") + ".")
     body(pses_sentence(cov))
     rows = [r for r in L.enrollment if r["school"] == school]
     table = []
@@ -450,23 +450,24 @@ def hbar(items: list[dict], value: str, name: str, color_fn, text_fn, hover_fn, 
 
 def screen_operating(L: D.Landscape, at: str):
     o = L.overview
-    title(f"{o['programs']} programs from {o['organizations']} organizations listed {o['schools_partnered']} of the "
+    title(f"{o['programs']} programs from {o['organizations']} CCR CoP organizations listed {o['schools_partnered']} of the "
           f"{o['district_schools']} district high schools")
     reflect("Does this match where you thought the cohort was working? Which part of the city surprises you?")
     share = o["schools_partnered"] / max(1, o["district_schools"])
     student_share = o["students_none"] / max(1, o["district_students"])
     kpis([
-        (f"{o['schools_partnered']} <small>of {o['district_schools']}</small>", f"district high schools with a partner listed ({share:.0%})", ""),
+        (f"{o['schools_partnered']} <small>of {o['district_schools']}</small>", f"district high schools with a CoP member listed ({share:.0%})", ""),
         (f"{o['schools_multi']}", f"schools with two or more organizations; {o['schools_3plus']} with three or more", ""),
-        (f"{o['schools_none']}", f"district high schools with no partner listed; {fmt(o['students_none'])} students, {student_share:.0%} of enrollment", ""),
+        (f"{o['schools_none']}", f"district high schools with no CoP member listed; {fmt(o['students_none'])} students, {student_share:.0%} of enrollment", ""),
         (f"{o['programs_no_school']} <small>of {o['programs']}</small>", "programs listed no schools, so they are not on the map", ""),
     ])
     event = st.plotly_chart(build_map(L), width="stretch", on_select="rerun", selection_mode="points", key="map-operating",
                             config={"displayModeBar": False})
     open_school_if_clicked(L, event, "operating")
     top = [s for s in L.coverage if s["orgs"] > 0][:3]
-    body("Navy circles are schools with at least one partner, sized by how many organizations listed them; amber circles are the "
-         f"{o['schools_none']} district high schools with no partner listed. Most organizations overlap at "
+    body("CoP members are the organizations in the College and Career Readiness Community of Practice; other District partners are not shown. "
+         "Navy circles are schools with at least one CoP member, sized by how many listed them; amber circles are the "
+         f"{o['schools_none']} district high schools with no CoP member listed. Most organizations overlap at "
          + ", ".join(f"{s['short']} ({s['orgs']})" for s in top[:-1]) + f" and {top[-1]['short']} ({top[-1]['orgs']})"
          + ". Click any circle to see who is there.")
 
@@ -501,7 +502,7 @@ def screen_sharing(L: D.Landscape, at: str):
 
 def screen_gaps(L: D.Landscape, at: str):
     o = L.overview
-    title(f"{o['schools_none']} district high schools have no partner listed, about {fmt(o['students_none'])} students")
+    title(f"{o['schools_none']} district high schools have no CoP member listed, about {fmt(o['students_none'])} students")
     reflect("Which of these schools could one of you reach next year? Is there a reason none or fewer of us are there? What would need to change to expand to these schools?")
     none = [s for s in L.coverage if s["orgs"] == 0]
     nbhd = [s for s in none if s["setting"] == "Neighborhood"]
@@ -533,7 +534,7 @@ def screen_gaps(L: D.Landscape, at: str):
             if below:
                 one_b = [s for s in below if s["orgs"] == 1]
                 if none_b:
-                    items.append(f"<li><b>{len(none_b)}</b> of the {len(below)} have no partner listed: " + ", ".join(x["short"] for x in none_b) + ".</li>")
+                    items.append(f"<li><b>{len(none_b)}</b> of the {len(below)} have no CoP member listed: " + ", ".join(x["short"] for x in none_b) + ".</li>")
                 if one_b:
                     items.append(f"<li><b>{len(one_b)}</b> have only one organization: "
                                  + ", ".join(f"{x['short']} ({D.org_label(x['org_names'][0])})" for x in one_b) + ".</li>")
@@ -586,13 +587,13 @@ def screen_gaps(L: D.Landscape, at: str):
         return len(D.SETTING_ORDER)
     none.sort(key=lambda s: (setting_rank(s), -(s["school_enrollment"] or 0)))
     with left, st.container(border=True):
-        heading("No partner listed, grouped by school type, largest first")
+        heading("No CoP member listed, grouped by school type, largest first")
         flagged = {"Missing (low response)", "Not surveyed"}
         html_table(["School type", "School", "Grades", ("Enrollment", "num"), "Students who say all students can learn about jobs, college, or training"],
                    [[(s["setting"] or "Not categorized", "muted"), s["school"], s["grade_org"] or "", fmt(s["school_enrollment"]),
                      (pses_cell(s), "watchcell") if pses_cell(s) in flagged else pses_cell(s)] for s in none])
         label(f"Students are from the city school list. {o['programs_no_school']} programs listed no schools, so some of these may "
-              "have a partner after all. Charter high schools are not included. School type is from the District's master school list: neighborhood schools admit by catchment, citywide and special "
+              "have a CoP member after all. Other District partners are not counted here. Charter high schools are not included. School type is from the District's master school list: neighborhood schools admit by catchment, citywide and special "
               "admission schools draw from across the city, and EOP is the Educational Options Program.")
     with right, st.container(border=True):
         heading(f"One organization listed, {o['schools_one']} schools")
@@ -632,7 +633,7 @@ def screen_organization(L: D.Landscape, at: str):
         event = st.plotly_chart(build_map(L, highlight_org=org, height=420), width="stretch", on_select="rerun",
                                 selection_mode="points", key="map-org", config={"displayModeBar": False})
         open_school_if_clicked(L, event, "org")
-        label("Your schools in blue; the rest of the cohort in grey; amber where no partner is listed.")
+        label("Your schools in blue; the rest of the cohort in grey; amber where no CoP member is listed.")
     with right, st.container(border=True):
         heading("Organizations you share the most schools with")
         pairs = [p for p in L.org_pairs if org in (p["org_a"], p["org_b"])][:6]

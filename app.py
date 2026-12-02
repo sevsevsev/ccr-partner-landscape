@@ -627,17 +627,37 @@ def screen_gaps(L: D.Landscape, at: str):
                 return (s["orgs"] > 0, not missing, s["pses_pct_all"] if not missing else -1)
             merged = sorted(rows.values(), key=order)
             heading(f"{len(merged)} schools to discuss: no CoP member listed, below the survey average, or both")
+            def hs_enrollment(s):
+                ge = s.get("grade_enrollment")
+                return sum(v for v in ge.values() if v) if ge else s.get("school_enrollment")
+            def slots_cell(s):
+                if s["orgs"] == 0:
+                    return ("0", "flag")
+                if not s["slots"] and s["programs_without_numbers"]:
+                    return ("Missing", "watchcell")
+                return fmt(s["slots"]) + (f" · {s['programs_without_numbers']} missing" if s["programs_without_numbers"] else "")
+            def slot_share(s):
+                den = hs_enrollment(s)
+                if s["orgs"] == 0 or not den or (not s["slots"] and s["programs_without_numbers"]):
+                    return ("", "muted")
+                if s["slots"] > den:
+                    return "over 100%"
+                return f"{s['slots'] / den:.0%}"
             html_table(["School", ("Students who say all students can learn about jobs, college, or training", "num"),
-                        ("Survey response rate", "num"), ("CCR CoP organizations at school", "num"), ("Enrollment", "num"), "School type"],
+                        ("Survey response rate", "num"), ("CCR CoP organizations at school", "num"), ("CoP slots reported", "num"),
+                        ("Enrollment, grades 9-12", "num"), ("Slots as a share of enrollment, at most", "num"), "School type"],
                        [("__row__", "watch" if x["orgs"] == 0 else "",
                          [x["school"] + (" *" if x.get("note") else ""), survey_cell(x), rate_text(x), (str(x["orgs"]), "flag" if x["orgs"] == 0 else ""),
-                          fmt(x["school_enrollment"]), (x["setting"] or "", "muted")]) for x in merged])
+                          slots_cell(x), fmt(hs_enrollment(x)), slot_share(x), (x["setting"] or "", "muted")]) for x in merged])
             for x in merged:
                 if x.get("note"):
                     label(f"* {x['short']}: {x['note']}")
             label("Amber rows have no CoP member listed. Schools that did not meet the response threshold had too few students answer the survey "
                   "for results to be reported; low participation can itself point to need. "
-                  f"Enrollment is the District's SY2025-26 count, all grades. {o['programs_no_school']} programs listed no schools, so some of these may "
+                  "Slots are the students CoP programs reported at the school, added up; a program that gave no numbers adds nothing and is "
+                  "counted as missing. Programs count their own students, so a student in two programs is counted twice: the share can run over "
+                  "100%, and a share under 100% can still include the same students more than once. Read it as the most the programs could be "
+                  f"reaching. Enrollment is the District's SY2025-26 count for grades 9 to 12. {o['programs_no_school']} programs listed no schools, so some of these may "
                   "have a CoP member after all. Other District partners are not counted here. Charter high schools are not included, and neither are "
                   "alternative schools (EOP, accelerated, justice and intervention programs), whose models and students differ from what CoP programs offer. "
                   "School type is from the District's master school list: neighborhood schools admit by catchment, citywide and special "

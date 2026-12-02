@@ -191,11 +191,15 @@ def school_orgs(enrollment: list[dict], programs: list[dict]) -> list[dict]:
     by: dict[str, dict] = OrderedDict()
     for r in enrollment:
         s = by.setdefault(r["school"], {"school": r["school"], "ulcs": r["ulcs"], "orgs": OrderedDict(), "programs": 0,
-                                        "goals": set(), "g9": False, "g10": False, "g11": False, "g12": False})
+                                        "goals": set(), "g9": False, "g10": False, "g11": False, "g12": False,
+                                        "slots": 0, "programs_without_numbers": 0})
         o = s["orgs"].setdefault(r["organization"], {"programs": 0, "with_numbers": 0})
         o["programs"] += 1
         if r["reported"]:
             o["with_numbers"] += 1
+            s["slots"] += r["total"] or 0
+        else:
+            s["programs_without_numbers"] += 1
         s["programs"] += 1
         s["goals"].update(gmap.get(_key(r), []))
         for k in GRADES:
@@ -206,7 +210,7 @@ def school_orgs(enrollment: list[dict], programs: list[dict]) -> list[dict]:
         rows.append({
             "school": s["school"], "ulcs": s["ulcs"], "orgs": len(s["orgs"]),
             "orgs_with_numbers": sum(1 for o in s["orgs"].values() if o["with_numbers"] > 0),
-            "programs": s["programs"],
+            "programs": s["programs"], "slots": s["slots"], "programs_without_numbers": s["programs_without_numbers"],
             "org_list": "; ".join(
                 org_label(name) + (" (" + ", ".join(
                     ([f"{o['programs']} programs"] if o["programs"] > 1 else []) + (["no enrollment numbers"] if o["with_numbers"] == 0 else [])) + ")"
@@ -278,7 +282,8 @@ def school_coverage(district: list[dict], sorgs: list[dict], pses: dict | None =
             "ulcs": d["ulcs"], "school": s["school"] if s else d["name"], "short": d["short"], "setting": d.get("setting"),
             "grade_org": d.get("grade_org"), "school_enrollment": d.get("school_enrollment"), "lat": d["lat"], "lon": d["lon"],
             "virtual": bool(d.get("virtual")), "note": SCHOOL_NOTES.get(d["ulcs"]), "grade_enrollment": d.get("grade_enrollment"), "orgs": orgs, "orgs_with_numbers": s["orgs_with_numbers"] if s else 0,
-            "programs": s["programs"] if s else 0, "group": "none" if orgs == 0 else "one" if orgs == 1 else "multi",
+            "programs": s["programs"] if s else 0, "slots": s["slots"] if s else 0, "programs_without_numbers": s["programs_without_numbers"] if s else 0,
+            "group": "none" if orgs == 0 else "one" if orgs == 1 else "multi",
             "org_list": s["org_list"] if s else "", "org_names": s["org_names"] if s else [],
         })
     matched_names = {norm(r["school"]) for r in rows if r["orgs"] > 0}
@@ -286,7 +291,7 @@ def school_coverage(district: list[dict], sorgs: list[dict], pses: dict | None =
         if (not s["ulcs"] or s["ulcs"] not in seen) and norm(s["school"]) not in matched_names:
             rows.append({"ulcs": s["ulcs"], "school": s["school"], "short": s["school"], "setting": None, "grade_org": None,
                          "school_enrollment": None, "lat": None, "lon": None, "virtual": False, "note": None, "grade_enrollment": None, "orgs": s["orgs"],
-                         "orgs_with_numbers": s["orgs_with_numbers"], "programs": s["programs"],
+                         "orgs_with_numbers": s["orgs_with_numbers"], "programs": s["programs"], "slots": s["slots"], "programs_without_numbers": s["programs_without_numbers"],
                          "group": "one" if s["orgs"] == 1 else "multi", "org_list": s["org_list"], "org_names": s["org_names"]})
     by_pses = (pses or {}).get("by_ulcs", {})
     for r in rows:

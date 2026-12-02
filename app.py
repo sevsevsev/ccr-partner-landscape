@@ -262,7 +262,7 @@ def school_card(L: D.Landscape, school: str):
     if cov["orgs"] > 0:
         bits.append(f"{plural(cov['orgs'], 'organization')} · {plural(cov['programs'], 'program')}")
     if cov["school_enrollment"] is not None:
-        bits.append(f"enrollment {fmt(cov['school_enrollment'])} (city school list)")
+        bits.append(f"enrollment {fmt(cov['school_enrollment'])} (District, SY2025-26)")
     if cov["grade_org"]:
         bits.append(f"grades {cov['grade_org']}")
     if cov["setting"]:
@@ -574,7 +574,7 @@ def screen_gaps(L: D.Landscape, at: str):
                 f'that met the survey&#39;s response threshold; {suppressed} did not. Those with no CoP member are in the table below, marked as not meeting the threshold.</div>'
                 f'<div class="src">Philly School Experience Survey (PSES), SY25-26, enrichment analysis, College &amp; Career Readiness domain. '
                 f'The likely range is a 95% confidence interval (Wilson score) from each school&#39;s respondent count on this item. The survey&#39;s '
-                f'all-school district mean is {district_mean:.0f}%. Enrollment is from the city school list.</div>'
+                f'all-school district mean is {district_mean:.0f}%. Enrollment is the District&#39;s SY2025-26 count, all grades.</div>'
                 '</div>', unsafe_allow_html=True)
             rows = {s["ulcs"]: s for s in below}
             for s in none:
@@ -601,7 +601,7 @@ def screen_gaps(L: D.Landscape, at: str):
                     label(f"* {x['short']}: {x['note']}")
             label("Amber rows have no CoP member listed. Schools that did not meet the response threshold had too few students answer the survey "
                   "for results to be reported; low participation can itself point to need. "
-                  f"Enrollment is from the city school list. {o['programs_no_school']} programs listed no schools, so some of these may "
+                  f"Enrollment is the District's SY2025-26 count, all grades. {o['programs_no_school']} programs listed no schools, so some of these may "
                   "have a CoP member after all. Other District partners are not counted here. Charter high schools are not included, and neither are "
                   "alternative schools (EOP, accelerated, justice and intervention programs), whose models and students differ from what CoP programs offer. "
                   "School type is from the District's master school list: neighborhood schools admit by catchment, citywide and special "

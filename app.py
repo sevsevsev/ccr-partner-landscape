@@ -156,7 +156,7 @@ def pses_cell(s: dict) -> str:
         return "Not surveyed"
     if s["pses_tier"] == "Suppressed":
         return "Missing (low response)"
-    return f"{s['pses_pct_all']:.0f}% · {s['pses_tier']}"
+    return f"{s['pses_pct_all']:.0f}% · {s.get('pses_position') or 'about'} average"
 
 
 def pses_sentence(s: dict) -> str:
@@ -171,8 +171,12 @@ def pses_sentence(s: dict) -> str:
         rate = ""
     rng = (f", likely range {s['pses_ci_low']:.0f} to {s['pses_ci_high']:.0f}% from {fmt(s.get('pses_n_item'))} answers on this item"
            if s.get("pses_ci_low") is not None else "")
+    pos = s.get("pses_position") or "about"
+    verdict = {"below": "below the high school average across the whole likely range",
+               "above": "above the high school average across the whole likely range",
+               "about": "about the high school average"}[pos]
     return (f"{s['pses_pct_all']:.0f}% of students say all students at this school can learn about jobs, college or training after high school "
-            f"(district {s['pses_district_mean']:.0f}%{rng}): {s['pses_tier'].lower()}. {n}{rate}.")
+            f"(high school average {s['pses_hs_avg']:.0f}%{rng}): {verdict}. {n}{rate}.")
 
 
 def watch_cells(df, column: str, flagged: set):
@@ -541,9 +545,9 @@ def screen_gaps(L: D.Landscape, at: str):
     none = [s for s in L.coverage if s["orgs"] == 0]
     surveyed = [s for s in L.coverage if s.get("pses_tier") not in (None, "Suppressed") and s.get("pses_ci_high") is not None]
     suppressed = sum(1 for s in L.coverage if s.get("pses_tier") == "Suppressed")
-    hs_avg = (sum(s["pses_pct_all"] for s in surveyed) / len(surveyed)) if surveyed else None
+    hs_avg = next((s["pses_hs_avg"] for s in surveyed), None)
     district_mean = next((s["pses_district_mean"] for s in L.coverage if s.get("pses_district_mean")), None)
-    position = {s["school"]: D.pses_position(s, hs_avg) for s in surveyed} if hs_avg else {}
+    position = {s["school"]: s["pses_position"] for s in surveyed}
     below = sorted([s for s in surveyed if position[s["school"]] == "below"], key=lambda s: s["pses_ci_high"])
     about = [s for s in surveyed if position[s["school"]] == "about"]
     above = [s for s in surveyed if position[s["school"]] == "above"]

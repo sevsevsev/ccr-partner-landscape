@@ -299,6 +299,13 @@ def school_coverage(district: list[dict], sorgs: list[dict], pses: dict | None =
         r["pses_n_item"] = v.get("n_item")
         lo, hi = wilson_interval(v.get("n_all"), v.get("n_item"))
         r["pses_ci_low"], r["pses_ci_high"] = lo, hi
+    # One yardstick for every screen: the simple average across surveyed district high schools, and each school's
+    # position against it judged on its whole likely range (the District file's own tiers use the all-school mean instead).
+    surveyed = [r for r in rows if r["lat"] is not None and r["pses_tier"] not in (None, "Suppressed") and r["pses_ci_high"] is not None]
+    hs_avg = (sum(r["pses_pct_all"] for r in surveyed) / len(surveyed)) if surveyed else None
+    for r in rows:
+        r["pses_hs_avg"] = hs_avg
+        r["pses_position"] = pses_position(r, hs_avg) if r in surveyed else None
     rows.sort(key=lambda r: (-r["orgs"], -(r["school_enrollment"] or 0), r["short"]))
     return rows
 

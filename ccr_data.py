@@ -39,6 +39,14 @@ GOAL_LABELS = [label for _, label in GOALS]
 GRADES = ["g9", "g10", "g11", "g12"]
 SETTING_ORDER = ["Neighborhood", "Citywide admission", "Special admission", "Alternative (EOP)", "Alternative (Accelerated)", "Alternative", "Virtual"]
 
+# Alternative schools (EOP, accelerated, justice and intervention programs) serve different populations with different
+# models from what the CCR Community of Practice offers, so they are left out of every count, table and map.
+EXCLUDED_SETTING_PREFIX = "Alternative"
+
+
+def is_excluded_school(d: dict) -> bool:
+    return (d.get("setting") or "").startswith(EXCLUDED_SETTING_PREFIX)
+
 
 def org_label(name: str) -> str:
     return "LULAC (LNESC)" if name == "LULAC National Educational Service Centers Inc." else name
@@ -445,7 +453,10 @@ class Landscape:
 def build(programs_raw, enrollment_raw, issues_raw, district=None, boundary=None) -> Landscape:
     programs = programs_rows(programs_raw)
     district = district if district is not None else load_district_schools()
+    excluded = {d["ulcs"] for d in district if is_excluded_school(d)}
+    district = [d for d in district if d["ulcs"] not in excluded]
     enrollment = enrollment_rows(enrollment_raw, {d["ulcs"]: d["name"] for d in district if d.get("ulcs")})
+    enrollment = [r for r in enrollment if r["ulcs"] not in excluded]
     issues = [dict(r) for r in issues_raw]
     boundary = boundary if boundary is not None else load_boundary()
     L = Landscape(programs, enrollment, issues, district, boundary)

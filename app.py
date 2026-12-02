@@ -534,7 +534,7 @@ def screen_gaps(L: D.Landscape, at: str):
             if below:
                 one_b = [s for s in below if s["orgs"] == 1]
                 if none_b:
-                    items.append(f"<li><b>{len(none_b)}</b> of the {len(below)} have no CoP member listed: " + ", ".join(x["short"] for x in none_b) + ".</li>")
+                    items.append(f"<li><b>{len(none_b)}</b> of the {len(below)} {'has' if len(none_b) == 1 else 'have'} no CoP member listed: " + ", ".join(x["short"] for x in none_b) + ".</li>")
                 if one_b:
                     items.append(f"<li><b>{len(one_b)}</b> have only one organization: "
                                  + ", ".join(f"{x['short']} ({D.org_label(x['org_names'][0])})" for x in one_b) + ".</li>")
@@ -593,7 +593,7 @@ def screen_gaps(L: D.Landscape, at: str):
                    [[(s["setting"] or "Not categorized", "muted"), s["school"], s["grade_org"] or "", fmt(s["school_enrollment"]),
                      (pses_cell(s), "watchcell") if pses_cell(s) in flagged else pses_cell(s)] for s in none])
         label(f"Students are from the city school list. {o['programs_no_school']} programs listed no schools, so some of these may "
-              "have a CoP member after all. Other District partners are not counted here. Charter high schools are not included. School type is from the District's master school list: neighborhood schools admit by catchment, citywide and special "
+              "have a CoP member after all. Other District partners are not counted here. Charter high schools are not included, and neither are alternative schools (EOP, accelerated, justice and intervention programs), whose models and students differ from what CoP programs offer. School type is from the District's master school list: neighborhood schools admit by catchment, citywide and special "
               "admission schools draw from across the city, and EOP is the Educational Options Program.")
     with right, st.container(border=True):
         heading(f"One organization listed, {o['schools_one']} schools")

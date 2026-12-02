@@ -12,9 +12,9 @@ def test_headline_figures():
     L = D.load_from_files(FIXTURES)
     o = L.overview
     assert (o["programs"], o["organizations"]) == (20, 11)
-    assert o["district_schools"] == 61 and o["schools_partnered"] == 45
-    assert (o["schools_multi"], o["schools_one"], o["schools_none"], o["schools_3plus"]) == (27, 18, 16, 7)
-    assert o["students_none"] == 4865 and o["programs_no_school"] == 6
+    assert o["district_schools"] == 54 and o["schools_partnered"] == 45  # 61 district high schools minus 7 alternative schools
+    assert (o["schools_multi"], o["schools_one"], o["schools_none"], o["schools_3plus"]) == (27, 18, 9, 7)
+    assert o["students_none"] == 4091 and o["programs_no_school"] == 6
     assert o["seats"] == 7992
 
 

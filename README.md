@@ -36,7 +36,7 @@ Deep folder trees push pyarrow's DLL path past the Windows path limit and `st.da
 | Data | Source | How it updates |
 |---|---|---|
 | Programs, Enrollment by School and Grade, Issues | The shared Google Sheet, read through its public CSV endpoint (the sheet must stay shared as "Anyone with the link") | Every 10 minutes while the app is open, or the **Refresh data now** button in the sidebar |
-| District high school list, enrollment, locations | `data/district_schools.json`, built from the City of Philadelphia's public list of schools (downloaded 2026-11-12), matched by ULCS code, the district's school ID number | Replace the file to update |
+| District high school list, enrollment, locations | `data/district_schools.json`, built from the City of Philadelphia's public list of schools (downloaded 2026-11-12), matched by ULCS code, the district's school ID number. Alternative schools (EOP, accelerated, justice and intervention programs) are in the file but excluded from every view, since their models and students differ from what CoP programs offer; see `EXCLUDED_SETTING_PREFIX` in `ccr_data.py` | Replace the file to update |
 | City boundary | `data/philly_boundary.json`, simplified from the same open data | Static |
 | Students' reported access to college and career activities | `data/pses_ccr_sy2526.json`, built from the SY25-26 Philly School Experience Survey enrichment files (College & Career Readiness domain, item "Learn about jobs, college, or training after high school"), with item-level respondent counts | One survey per year; replace the file |
 

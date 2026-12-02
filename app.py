@@ -71,6 +71,8 @@ table.sdp-table td.flag {{ color: {WATCH_INK}; font-weight: 700; }}
 table.sdp-table td.watchcell {{ background: {WATCH_TINT}; color: {WATCH_INK}; font-weight: 700; white-space: nowrap; }}
 table.sdp-table .bar {{ display: inline-block; height: 10px; background: {CHART_CONTEXT}; border-radius: 2px; vertical-align: middle; margin-right: 6px; }}
 table.sdp-table td.muted {{ color: {INK_MUTED}; }}
+    table.sdp-table td.total {{ font-weight: 700; }}
+    table.sdp-table tr.total td {{ border-top: 2px solid {LINE}; }}
 .sdp-reflect span {{ font-size: 12px; line-height: 16px; font-weight: 400; color: {INK_MUTED}; display: block; margin-bottom: 4px; }}
 [data-testid="stVerticalBlockBorderWrapper"] {{ background: {SURFACE}; border-radius: 8px; }}
 [data-testid="stVerticalBlockBorderWrapper"] > div {{ border-color: {LINE} !important; border-radius: 8px; }}
@@ -297,11 +299,29 @@ def school_card(L: D.Landscape, school: str):
             table.append({"Organization": D.org_label(o), "Program": r["program"],
                           "9th": fmt(r["g9"]), "10th": fmt(r["g10"]), "11th": fmt(r["g11"]), "12th": fmt(r["g12"]),
                           "Total": "Missing" if not r["reported"] else fmt(r["total"]) + (" *" if r["round"] else "")})
-    html_table(["Organization", "Program", ("9th", "num"), ("10th", "num"), ("11th", "num"), ("12th", "num"), ("Total", "num")],
-               [[r["Organization"], r["Program"], r["9th"], r["10th"], r["11th"], r["12th"],
-                 (r["Total"], "watchcell") if r["Total"] == "Missing" else r["Total"]] for r in table])
+    body_rows = [[r["Organization"], r["Program"], r["9th"], r["10th"], r["11th"], r["12th"],
+                  (r["Total"], "watchcell") if r["Total"] == "Missing" else r["Total"]] for r in table]
+    ge = cov.get("grade_enrollment")
+    share_note = ""
+    if ge and rows:
+        reported = [r for r in rows if r["reported"]]
+        combined = {g: sum(r[k] or 0 for r in reported) for g, k in (("9", "g9"), ("10", "g10"), ("11", "g11"), ("12", "g12"))}
+        combined_total = sum(combined.values())
+        hs_total = sum(v for v in ge.values() if v)
+        def share(num, den):
+            return f"{num / den:.0%}" if den and num else ("" if not den else "0%")
+        if len(reported) > 1:
+            body_rows.append(("__row__", "total", [("All CoP programs combined", "total"), (f"{len(reported)} with numbers", "muted")]
+                              + [(fmt(combined[g]), "total") for g in ("9", "10", "11", "12")] + [(fmt(combined_total), "total")]))
+        body_rows.append(("__row__", "", [("School enrollment, SY2025-26", "muted"), ("District count", "muted")]
+                          + [(fmt(ge[g]), "muted") for g in ("9", "10", "11", "12")] + [(fmt(hs_total), "muted")]))
+        body_rows.append(("__row__", "total", [("Share of grade reached, at most", "total"), ""]
+                          + [(share(combined[g], ge[g]), "total") for g in ("9", "10", "11", "12")] + [(share(combined_total, hs_total), "total")]))
+        share_note = (" The share divides the programs&#39; reported students by the District&#39;s SY2025-26 enrollment in that grade; a student in "
+                      "two programs is counted twice, so read it as an upper bound.")
+    html_table(["Organization", "Program", ("9th", "num"), ("10th", "num"), ("11th", "num"), ("12th", "num"), ("Total", "num")], body_rows)
     label("A blank cell was empty in the submission, or the form had no box for that grade. An asterisk marks counts that are all "
-          "multiples of 5, which usually means a planned group size rather than actual students.")
+          "multiples of 5, which usually means a planned group size rather than actual students." + share_note)
 
 
 # ---------------------------------------------------------------- map

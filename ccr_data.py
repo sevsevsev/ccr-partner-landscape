@@ -277,7 +277,7 @@ def school_coverage(district: list[dict], sorgs: list[dict], pses: dict | None =
         rows.append({
             "ulcs": d["ulcs"], "school": s["school"] if s else d["name"], "short": d["short"], "setting": d.get("setting"),
             "grade_org": d.get("grade_org"), "school_enrollment": d.get("school_enrollment"), "lat": d["lat"], "lon": d["lon"],
-            "virtual": bool(d.get("virtual")), "note": SCHOOL_NOTES.get(d["ulcs"]), "orgs": orgs, "orgs_with_numbers": s["orgs_with_numbers"] if s else 0,
+            "virtual": bool(d.get("virtual")), "note": SCHOOL_NOTES.get(d["ulcs"]), "grade_enrollment": d.get("grade_enrollment"), "orgs": orgs, "orgs_with_numbers": s["orgs_with_numbers"] if s else 0,
             "programs": s["programs"] if s else 0, "group": "none" if orgs == 0 else "one" if orgs == 1 else "multi",
             "org_list": s["org_list"] if s else "", "org_names": s["org_names"] if s else [],
         })
@@ -285,7 +285,7 @@ def school_coverage(district: list[dict], sorgs: list[dict], pses: dict | None =
     for s in sorgs:
         if (not s["ulcs"] or s["ulcs"] not in seen) and norm(s["school"]) not in matched_names:
             rows.append({"ulcs": s["ulcs"], "school": s["school"], "short": s["school"], "setting": None, "grade_org": None,
-                         "school_enrollment": None, "lat": None, "lon": None, "virtual": False, "note": None, "orgs": s["orgs"],
+                         "school_enrollment": None, "lat": None, "lon": None, "virtual": False, "note": None, "grade_enrollment": None, "orgs": s["orgs"],
                          "orgs_with_numbers": s["orgs_with_numbers"], "programs": s["programs"],
                          "group": "one" if s["orgs"] == 1 else "multi", "org_list": s["org_list"], "org_names": s["org_names"]})
     by_pses = (pses or {}).get("by_ulcs", {})

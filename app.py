@@ -662,15 +662,6 @@ def screen_gaps(L: D.Landscape, at: str):
                   "alternative schools (EOP, accelerated, justice and intervention programs), whose models and students differ from what CoP programs offer. "
                   "School type is from the District's master school list: neighborhood schools admit by catchment, citywide and special "
                   "admission schools draw from across the city.")
-    with st.container(border=True):
-        heading(f"One organization listed, {o['schools_one']} schools")
-        one = [s for s in L.coverage if s["orgs"] == 1]
-        one.sort(key=lambda s: -(s["school_enrollment"] or 0))
-        html_table(["School", "The one organization", ("Enrollment", "num")],
-                   [[s["school"] + (" *" if s.get("note") else ""), D.org_label(s["org_names"][0]) if s["org_names"] else "", fmt(s["school_enrollment"])] for s in one])
-        for s in one:
-            if s.get("note"):
-                label(f"* {s['short']}: {s['note']}")
 
 
 def screen_organization(L: D.Landscape, at: str):

@@ -302,9 +302,9 @@ def school_card(L: D.Landscape, school: str):
                 continue
             table.append({"Organization": D.org_label(o), "Program": r["program"],
                           "9th": fmt(r["g9"]), "10th": fmt(r["g10"]), "11th": fmt(r["g11"]), "12th": fmt(r["g12"]),
-                          "Total": "Missing" if not r["reported"] else fmt(r["total"]) + (" *" if r["round"] else "")})
+                          "Total": "Not reported" if not r["reported"] else fmt(r["total"]) + (" *" if r["round"] else "")})
     body_rows = [[r["Organization"], r["Program"], r["9th"], r["10th"], r["11th"], r["12th"],
-                  (r["Total"], "watchcell") if r["Total"] == "Missing" else r["Total"]] for r in table]
+                  (r["Total"], "watchcell") if r["Total"] == "Not reported" else r["Total"]] for r in table]
     ge = cov.get("grade_enrollment")
     share_note = ""
     if ge and rows:
@@ -634,8 +634,8 @@ def screen_gaps(L: D.Landscape, at: str):
                 if s["orgs"] == 0:
                     return ("0", "flag")
                 if not s["slots"] and s["programs_without_numbers"]:
-                    return ("Missing", "watchcell")
-                return fmt(s["slots"]) + (f" · {s['programs_without_numbers']} missing" if s["programs_without_numbers"] else "")
+                    return ("Not reported", "watchcell")
+                return fmt(s["slots"]) + (f" · {plural(s['programs_without_numbers'], 'program')} not reported" if s["programs_without_numbers"] else "")
             def slot_share(s):
                 den = hs_enrollment(s)
                 if s["orgs"] == 0 or not den or (not s["slots"] and s["programs_without_numbers"]):
@@ -654,8 +654,8 @@ def screen_gaps(L: D.Landscape, at: str):
                     label(f"* {x['short']}: {x['note']}")
             label("Amber rows have no CoP member listed. Schools that did not meet the response threshold had too few students answer the survey "
                   "for results to be reported; low participation can itself point to need. "
-                  "Slots are the students CoP programs reported at the school, added up; a program that gave no numbers adds nothing and is "
-                  "counted as missing. Programs count their own students, so a student in two programs is counted twice: the share can run over "
+                  "Slots are the students CoP programs reported at the school, added up; a program that listed the school but gave no student "
+                  "numbers shows as not reported and adds nothing. Programs count their own students, so a student in two programs is counted twice: the share can run over "
                   "100%, and a share under 100% can still include the same students more than once. Read it as the most the programs could be "
                   f"reaching. Enrollment is the District's SY2025-26 count for grades 9 to 12. {o['programs_no_school']} programs listed no schools, so some of these may "
                   "have a CoP member after all. Other District partners are not counted here. Charter high schools are not included, and neither are "
@@ -722,7 +722,7 @@ def screen_organization(L: D.Landscape, at: str):
             cov_by_school = {s["school"]: s for s in L.coverage}
             html_table(["School", "Other organizations there", ("Your enrollment", "num"), "Students who say all students can learn about jobs, college, or training"],
                        [[r["school"], "; ".join(D.org_label(x) for x in r["others_list"]) or "Only you",
-                         ("Missing", "watchcell") if r["own_students"] is None else fmt(r["own_students"]),
+                         ("Not reported", "watchcell") if r["own_students"] is None else fmt(r["own_students"]),
                          pses_cell(cov_by_school.get(r["school"], {}))] for r in mine], max_height=420)
         else:
             body("Nothing to show until schools are listed.")

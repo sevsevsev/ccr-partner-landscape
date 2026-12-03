@@ -30,7 +30,6 @@ FONT = "Arial, Helvetica, sans-serif"
 SIZE_PX = {1: 12, 2: 17, 3: 23, 4: 29}
 GRADE_NAMES = {"g9": "9th", "g10": "10th", "g11": "11th", "g12": "12th"}
 TTL_SECONDS = 600
-NUDGE_PX = 20
 WATCH_STYLE = f"background-color: {WATCH_TINT}; color: {WATCH_INK}; font-weight: 700"
 LOGO = Path(__file__).parent / "assets" / "office-of-strategic-partnerships-color.png"
 
@@ -371,49 +370,6 @@ def fit_view(boundary: dict, height: int, pad: float = 0.06) -> tuple[float, flo
     return center_lat, (min(lons) + max(lons)) / 2, zoom
 
 
-def nudge_apart(pts: list[dict], zoom: float):
-    """Spread circles that would overlap at the initial zoom, so each can be hovered and clicked.
-
-    A high school and its Educational Options program share a point, and the Kensington schools sit a few
-    hundred meters apart. Positions relax in pixel space at the initial zoom, bigger circles moving less, and a
-    hairline from each moved circle points back to its true location.
-    """
-    scale = 512 / (2 * math.pi) * (2 ** zoom)
-
-    def to_px(lat, lon):
-        return scale * (math.radians(lon) + math.pi), scale * (math.pi - math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)))
-
-    def to_geo(x, y):
-        return math.degrees(2 * math.atan(math.exp(math.pi - y / scale)) - math.pi / 2), math.degrees(x / scale - math.pi)
-
-    for p in pts:
-        p["_x"], p["_y"] = to_px(p["lat"], p["lon"])
-        p["_x0"], p["_y0"] = p["_x"], p["_y"]
-    for _ in range(80):
-        moved = False
-        for i in range(len(pts)):
-            for j in range(i + 1, len(pts)):
-                a, b = pts[i], pts[j]
-                dx, dy = b["_x"] - a["_x"], b["_y"] - a["_y"]
-                d = math.hypot(dx, dy)
-                want = a["size"] / 2 + b["size"] / 2 + NUDGE_PX / 4
-                if d >= want:
-                    continue
-                if d < 1e-6:
-                    dx, dy, d = 1.0, 0.4, math.hypot(1.0, 0.4)
-                push = (want - d) / d
-                wa = b["size"] / (a["size"] + b["size"])
-                a["_x"] -= dx * push * wa
-                a["_y"] -= dy * push * wa
-                b["_x"] += dx * push * (1 - wa)
-                b["_y"] += dy * push * (1 - wa)
-                moved = True
-        if not moved:
-            break
-    for p in pts:
-        if math.hypot(p["_x"] - p["_x0"], p["_y"] - p["_y0"]) > p["size"] / 2:
-            p["lat0"], p["lon0"] = p["lat"], p["lon"]
-        p["lat"], p["lon"] = to_geo(p["_x"], p["_y"])
 
 
 def build_map(L: D.Landscape, highlight_org: str = "", height: int = 560) -> go.Figure:
@@ -446,16 +402,11 @@ def build_map(L: D.Landscape, highlight_org: str = "", height: int = 560) -> go.
                     "color": color, "opacity": opacity, "line_color": line_color, "hover": hover,
                     "label": s["short"] if (highlight_org and mine) or (not highlight_org and s["orgs"] >= 3) else ""})
     center_lat, center_lon, zoom = fit_view(L.boundary, height)
-    nudge_apart(pts, zoom)
     df = pd.DataFrame(pts)
     ring = L.boundary["geometry"]["coordinates"][0]
     fig = go.Figure()
     fig.add_trace(go.Scattermap(lon=[p[0] for p in ring], lat=[p[1] for p in ring], mode="lines",
                                 line=dict(color=INK_MUTED, width=1), hoverinfo="skip", showlegend=False))
-    for p in pts:
-        if "lat0" in p:
-            fig.add_trace(go.Scattermap(lon=[p["lon0"], p["lon"]], lat=[p["lat0"], p["lat"]], mode="lines",
-                                        line=dict(color=INK_MUTED, width=1), hoverinfo="skip", showlegend=False))
     fig.add_trace(go.Scattermap(lon=df["lon"], lat=df["lat"], mode="markers",
                                 marker=dict(size=df["size"] + 3, color=df["line_color"], opacity=1, sizemode="diameter"),
                                 hoverinfo="skip", showlegend=False))

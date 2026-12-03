@@ -41,39 +41,39 @@ CSS = f"""
 html, body, [class*="st-"], .stApp, p, div, span, td, th, input, button, label {{ font-family: {FONT} !important; }}
 [data-testid="stIconMaterial"], .material-symbols-rounded, span[class*="material-symbols"] {{ font-family: "Material Symbols Rounded" !important; }}
 .stApp {{ color: {INK}; }}
-.sdp-title {{ font-size: 24px; line-height: 30px; font-weight: 700; color: {INK}; margin: 0 0 8px 0; }}
-.sdp-heading {{ font-size: 16px; line-height: 22px; font-weight: 700; color: {INK}; margin: 0 0 8px 0; }}
-.sdp-body {{ font-size: 14px; line-height: 20px; color: {INK}; margin: 0 0 8px 0; }}
-.sdp-label {{ font-size: 12px; line-height: 16px; color: {INK_MUTED}; margin: 0 0 16px 0; }}
-.sdp-metric {{ font-size: 38px; line-height: 42px; font-weight: 700; color: {INK}; margin: 0; }}
-.sdp-metric small {{ font-size: 18px; font-weight: 400; color: {INK_MUTED}; }}
+.sdp-title {{ font-size: 24px !important; line-height: 30px; font-weight: 700; color: {INK}; margin: 0 0 8px 0; }}
+.sdp-heading {{ font-size: 16px !important; line-height: 22px; font-weight: 700; color: {INK}; margin: 0 0 8px 0; }}
+.sdp-body {{ font-size: 14px !important; line-height: 20px; color: {INK}; margin: 0 0 8px 0; }}
+.sdp-label {{ font-size: 12px !important; line-height: 16px; color: {INK_MUTED}; margin: 0 0 16px 0; }}
+.sdp-metric {{ font-size: 38px !important; line-height: 42px; font-weight: 700; color: {INK}; margin: 0; }}
+.sdp-metric small {{ font-size: 18px !important; font-weight: 400; color: {INK_MUTED}; }}
 .sdp-kpi {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: 8px; padding: 14px 16px 12px 16px; margin: 4px 0 20px 0; min-height: 112px; }}
-.sdp-kpi .sdp-label {{ font-size: 14px; line-height: 18px; margin: 6px 0 0 0; }}
+.sdp-kpi .sdp-label {{ font-size: 14px !important; line-height: 18px; margin: 6px 0 0 0; }}
 .sdp-chip {{ display: inline-block; background: {WATCH_TINT}; color: {WATCH_INK}; font-weight: 700; font-size: 12px; line-height: 16px; padding: 1px 8px; border-radius: 2px; margin-left: 6px; }}
 .sdp-note {{ background: {NOTE_TINT}; border-radius: 8px; padding: 8px 12px; font-size: 14px; line-height: 20px; color: {INK}; margin: 0 0 16px 0; }}
 .sdp-watch {{ background: {WATCH_TINT}; border-radius: 8px; padding: 8px 12px; font-size: 14px; line-height: 20px; color: {INK}; margin: 0 0 16px 0; }}
 .sdp-watch b {{ color: {WATCH_INK}; }}
 .sdp-reflect {{ background: {NOTE_TINT}; border-left: 4px solid {ACCENT}; border-radius: 8px; padding: 12px 16px; margin: 0 0 20px 0; font-size: 16px; line-height: 22px; font-weight: 700; color: {INK}; }}
-.sdp-findings {{ margin: 0 0 12px 0; padding-left: 20px; font-size: 14px; line-height: 20px; color: {INK}; }}
+.sdp-findings {{ margin: 0 0 12px 0; padding-left: 20px; font-size: 14px !important; line-height: 20px; color: {INK}; }}
 .sdp-findings li {{ margin-bottom: 6px; }}
 .sdp-findings b {{ font-weight: 700; }}
 .sdp-measure {{ background: {SURFACE_SUBTLE}; border: 1px solid {LINE}; border-radius: 8px; padding: 12px 14px; margin: 0 0 14px 0; font-size: 14px; line-height: 20px; color: {INK}; }}
 .sdp-measure .q {{ font-weight: 700; }}
 .sdp-measure .opts {{ margin: 4px 0 0 0; padding-left: 20px; }}
-.sdp-measure .src {{ font-size: 12px; line-height: 16px; color: {INK_MUTED}; margin-top: 8px; }}
+.sdp-measure .src {{ font-size: 12px !important; line-height: 16px; color: {INK_MUTED}; margin-top: 8px; }}
 .sdp-scroll {{ overflow-y: auto; border: 1px solid {LINE}; border-radius: 8px; margin-bottom: 8px; }}
-table.sdp-table {{ border-collapse: collapse; width: 100%; font-size: 14px; line-height: 18px; color: {INK}; }}
+table.sdp-table {{ border-collapse: collapse; width: 100%; font-size: 14px !important; line-height: 18px; color: {INK}; }}
 table.sdp-table th {{ position: sticky; top: 0; background: {SURFACE_SUBTLE}; color: {INK_MUTED}; font-weight: 400; font-size: 12px; line-height: 16px; text-align: left; padding: 8px 12px; border-bottom: 1px solid {LINE}; white-space: normal; vertical-align: bottom; }}
 table.sdp-table td {{ padding: 8px 12px; border-bottom: 1px solid {LINE}; vertical-align: middle; }}
 table.sdp-table th.num, table.sdp-table td.num {{ text-align: right; font-variant-numeric: tabular-nums; }}
 table.sdp-table tr.watch td {{ background: {WATCH_TINT}; }}
 table.sdp-table td.flag {{ color: {WATCH_INK}; font-weight: 700; }}
-table.sdp-table td.watchcell {{ background: {WATCH_TINT}; color: {WATCH_INK}; font-weight: 700; white-space: nowrap; }}
+table.sdp-table td.watchcell {{ background: {WATCH_TINT}; color: {WATCH_INK}; font-weight: 700; }}
 table.sdp-table .bar {{ display: inline-block; height: 10px; background: {CHART_CONTEXT}; border-radius: 2px; vertical-align: middle; margin-right: 6px; }}
 table.sdp-table td.muted {{ color: {INK_MUTED}; }}
     table.sdp-table td.total {{ font-weight: 700; }}
     table.sdp-table tr.total td {{ border-top: 2px solid {LINE}; }}
-.sdp-reflect span {{ font-size: 12px; line-height: 16px; font-weight: 400; color: {INK_MUTED}; display: block; margin-bottom: 4px; }}
+.sdp-reflect span {{ font-size: 12px !important; line-height: 16px; font-weight: 400; color: {INK_MUTED}; display: block; margin-bottom: 4px; }}
 [data-testid="stVerticalBlockBorderWrapper"] {{ background: {SURFACE}; border-radius: 8px; }}
 [data-testid="stVerticalBlockBorderWrapper"] > div {{ border-color: {LINE} !important; border-radius: 8px; }}
 [data-testid="stSidebarNav"] a span {{ font-size: 14px; }}

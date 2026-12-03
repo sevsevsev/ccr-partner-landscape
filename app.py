@@ -238,6 +238,18 @@ def selected_point(event) -> str | None:
     return picked[0] if isinstance(picked, list) else picked
 
 
+def chart_key(key: str) -> str:
+    """The widget key for a clickable chart. Closing the school card (X, Escape or a click outside) reruns the script
+    with the chart's selection still held; bumping the key remounts the chart with nothing selected, so the dimming
+    clears and the same school can be clicked again."""
+    nonce = st.session_state.setdefault("chart_nonce", {})
+    if st.session_state.get("card_open") == key:
+        nonce[key] = nonce.get(key, 0) + 1
+        st.session_state["card_open"] = None
+        st.session_state["opened_for"] = None
+    return f"{key}-{nonce.get(key, 0)}"
+
+
 def open_school_if_clicked(L: D.Landscape, event, key: str):
     """Open the school card once per click; a persisting chart selection must not reopen it on every rerun."""
     name = selected_point(event)
@@ -246,6 +258,7 @@ def open_school_if_clicked(L: D.Landscape, event, key: str):
         st.session_state["opened_for"] = None  # a cleared selection lets the same school open again later
     if name and st.session_state.get("opened_for") != token:
         st.session_state["opened_for"] = token
+        st.session_state["card_open"] = key
         school_card(L, name)
 
 
@@ -257,7 +270,7 @@ def watch_style(df: pd.DataFrame, column: str, flagged: set[str]):
 
 # ---------------------------------------------------------------- school card (one detail, everywhere)
 
-@st.dialog("School", width="large")
+@st.dialog("School", width="large", on_dismiss="rerun")
 def school_card(L: D.Landscape, school: str):
     cov = next((s for s in L.coverage if s["school"] == school), None)
     if not cov:
@@ -499,9 +512,9 @@ def screen_operating(L: D.Landscape, at: str):
         (f"{o['schools_none']}", f"district high schools with no CoP member listed; {fmt(o['students_none'])} students, {student_share:.0%} of enrollment", ""),
         (f"{o['programs_no_school']} <small>of {o['programs']}</small>", "programs listed no schools, so they are not on the map", ""),
     ])
-    event = st.plotly_chart(build_map(L), width="stretch", on_select="rerun", selection_mode="points", key="map-operating",
+    event = st.plotly_chart(build_map(L), width="stretch", on_select="rerun", selection_mode="points", key=chart_key("map-operating"),
                             config={"displayModeBar": False})
-    open_school_if_clicked(L, event, "operating")
+    open_school_if_clicked(L, event, "map-operating")
     top = [s for s in L.coverage if s["orgs"] > 0][:3]
     body("CoP members are the organizations in the College and Career Readiness Community of Practice; other District partners are not shown. "
          "Navy circles are schools with at least one CoP member, sized by how many listed them; amber circles are the "
@@ -524,9 +537,9 @@ def screen_sharing(L: D.Landscape, at: str):
                    text_fn=lambda r: f"{plural(r['orgs'], 'organization')} · {plural(r['programs'], 'program')}",
                    hover_fn=lambda r: f"<b>{r['school']}</b><br>{r['org_list']}",
                    customdata=[r["school"] for r in items], xmax=5.2)
-        event = st.plotly_chart(fig, width="stretch", on_select="rerun", selection_mode="points", key="bars-sharing",
+        event = st.plotly_chart(fig, width="stretch", on_select="rerun", selection_mode="points", key=chart_key("bars-sharing"),
                                 config={"displayModeBar": False})
-        open_school_if_clicked(L, event, "sharing")
+        open_school_if_clicked(L, event, "bars-sharing")
         label("Click a bar to see who is at that school. Organizations that listed a school without enrollment numbers still count.")
     with right, st.container(border=True):
         heading("Organizations that share the most schools")
@@ -692,8 +705,8 @@ def screen_organization(L: D.Landscape, at: str):
     with left, st.container(border=True):
         heading("Where you work, against the cohort")
         event = st.plotly_chart(build_map(L, highlight_org=org, height=420), width="stretch", on_select="rerun",
-                                selection_mode="points", key="map-org", config={"displayModeBar": False})
-        open_school_if_clicked(L, event, "org")
+                                selection_mode="points", key=chart_key("map-org"), config={"displayModeBar": False})
+        open_school_if_clicked(L, event, "map-org")
         label("Your schools in blue; the rest of the cohort in grey; amber where no CoP member is listed.")
     with right, st.container(border=True):
         heading("Organizations you share the most schools with")

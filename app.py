@@ -45,10 +45,10 @@ html, body, [class*="st-"], .stApp, p, div, span, td, th, input, button, label {
 .sdp-heading {{ font-size: 16px; line-height: 22px; font-weight: 700; color: {INK}; margin: 0 0 8px 0; }}
 .sdp-body {{ font-size: 14px; line-height: 20px; color: {INK}; margin: 0 0 8px 0; }}
 .sdp-label {{ font-size: 12px; line-height: 16px; color: {INK_MUTED}; margin: 0 0 16px 0; }}
-.sdp-metric {{ font-size: 32px; line-height: 36px; font-weight: 700; color: {INK}; margin: 0; }}
-.sdp-metric small {{ font-size: 16px; font-weight: 400; color: {INK_MUTED}; }}
-.sdp-kpi {{ margin: 4px 0 20px 0; }}
-.sdp-kpi .sdp-label {{ margin: 4px 0 0 0; }}
+.sdp-metric {{ font-size: 38px; line-height: 42px; font-weight: 700; color: {INK}; margin: 0; }}
+.sdp-metric small {{ font-size: 18px; font-weight: 400; color: {INK_MUTED}; }}
+.sdp-kpi {{ background: {SURFACE}; border: 1px solid {LINE}; border-radius: 8px; padding: 14px 16px 12px 16px; margin: 4px 0 20px 0; min-height: 112px; }}
+.sdp-kpi .sdp-label {{ font-size: 14px; line-height: 18px; margin: 6px 0 0 0; }}
 .sdp-chip {{ display: inline-block; background: {WATCH_TINT}; color: {WATCH_INK}; font-weight: 700; font-size: 12px; line-height: 16px; padding: 1px 8px; border-radius: 2px; margin-left: 6px; }}
 .sdp-note {{ background: {NOTE_TINT}; border-radius: 8px; padding: 8px 12px; font-size: 14px; line-height: 20px; color: {INK}; margin: 0 0 16px 0; }}
 .sdp-watch {{ background: {WATCH_TINT}; border-radius: 8px; padding: 8px 12px; font-size: 14px; line-height: 20px; color: {INK}; margin: 0 0 16px 0; }}
